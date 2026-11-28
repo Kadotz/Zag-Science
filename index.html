@@ -4085,7 +4085,7 @@ function zagRenderAccount(mode='signin'){
   root.addEventListener('click',e=>{if(e.target===root)zagCloseAccount()});
   let body='';
   if(!zagSb){body='<div class=note>Cloud connection could not load. Check your internet connection and reopen Zag Science.</div>'}
-  else if(zagSession?.user){const u=zagSession.user;body=`<div class=zagAuthUser><b>${esc(u.user_metadata?.username||'Zag Science user')}</b><div class=note>${esc(u.email||'')}</div></div><div class=note style="margin-bottom:12px">Your account is connected. Your PBs and workout history are backed up to Zag Science Cloud while you are signed in.<div id="zagCloudBackupStatus" class="note" style="margin-top:8px;color:#f0c68b">Checking cloud backup…</div><div id="zagCloudPBStatus" class="note" style="margin-top:8px;color:#c99cff"></div></div><button type=button class="btn danger" style="width:100%" onclick="zagSignOut()">Sign Out</button>`}
+  else if(zagSession?.user){const u=zagSession.user;body=`<div class=zagAuthUser><b>${esc(u.user_metadata?.username||'Zag Science user')}</b><div class=note>${esc(u.email||'')}</div></div><div class=note style="margin-bottom:12px">Your account is connected. Your PBs and workout history are backed up to Zag Science Cloud while you are signed in.<div id="zagCloudBackupStatus" class="note" style="margin-top:8px;color:#f0c68b">Checking cloud backup…</div><div id="zagCloudPBStatus" class="note" style="margin-top:8px;color:#c99cff"></div></div><button type=button class="btn danger" style="width:100%" onclick="zagSignOut()">Sign Out</button><button type=button class="btn" style="width:100%;margin-top:10px;border-color:#ff5c7a;color:#ff9bad" onclick="zagDeleteAccountStart()">Delete account</button>`}
   else body=zagAuthForm(mode);
   root.innerHTML=`<div class=zagAccountBox><button type=button class="btn zagAccountClose" onclick="zagCloseAccount()">×</button><h2>Account</h2><div id=zagAuthPanel>${body}</div></div>`;
   document.body.appendChild(root);
@@ -4153,6 +4153,55 @@ async function zagSubmitAuth(){
      setTimeout(()=>modal('Signed in',`<div class=note>Signed in as ${esc(data.user?.user_metadata?.username||data.user?.email||'Zag Science user')}.</div>`),100)
    }
  }catch(e){zagAuthMessage(e.message||'Something went wrong. Please try again.',true)}
+}
+// ----- Delete account (App Store requirement) -----
+// Deletes the sign-in account and all cloud data through the zag_delete_my_account database
+// function, then erases everything stored on this iPhone so the app starts fresh.
+let zagDeletingAccount=false;
+function zagDeleteAccountStart(){
+ if(!zagSb||!zagSession?.user){alert('Sign in to the account you want to delete first.');return;}
+ const sub=window.zagVerifiedProEntitled===true;
+ zagCloseAccount();
+ modal('Delete account',`<div class=note style="font-size:13px;line-height:1.55">
+ <b style="color:#fff">This permanently deletes:</b><br>
+ • your Zag Science account, username and email sign-in<br>
+ • your cloud backups, personal bests, bodyweight and streak<br>
+ • your group memberships. Groups you host pass to their longest-standing member; groups with nobody else in them are deleted.<br><br>
+ <b style="color:#fff">It also erases this iPhone's Zag Science data</b>: workouts, history, maxes, splits and settings. Export a backup first in Settings if you want a copy.<br><br>
+ <b style="color:#fff">Zag Pro is billed by Apple.</b> Deleting your account does not cancel a subscription. ${sub?'<a href="#" onclick="event.preventDefault();zagManageSubscription&&zagManageSubscription()" style="color:#e2b4ef">Manage subscription</a>':'You can manage subscriptions in your Apple Account settings.'}<br><br>
+ This cannot be undone. Type <b style="color:#fff">DELETE</b> to confirm.</div>
+ <input id=zagDeleteConfirm class=cell autocomplete=off autocapitalize=characters style="width:100%;box-sizing:border-box;font-size:16px;padding:10px;margin:8px 0" placeholder="DELETE">
+ <div id=zagDeleteMsg class=note style="min-height:16px;color:#ff9bad"></div>
+ <button class="btn danger" id=zagDeleteGo style="width:100%;margin-top:6px" onclick="zagDeleteAccountConfirm()">Delete account permanently</button>
+ <button class=btn style="width:100%;margin-top:8px" onclick="closeModal()">Cancel</button>`);
+}
+async function zagDeleteAccountConfirm(){
+ const msg=t=>{const el=document.getElementById('zagDeleteMsg');if(el)el.textContent=t||''};
+ const typed=(document.getElementById('zagDeleteConfirm')?.value||'').trim().toUpperCase();
+ if(typed!=='DELETE'){msg('Type DELETE to confirm.');return;}
+ if(zagDeletingAccount)return;
+ if(navigator.onLine===false){msg('You need to be online to delete your account.');return;}
+ const btn=document.getElementById('zagDeleteGo');if(btn){btn.disabled=true;btn.textContent='Deleting…'}
+ zagDeletingAccount=true;
+ // Stop any background cloud backup from running while the account is removed.
+ try{clearTimeout(zagStateSyncTimer);clearTimeout(zagStateRetryTimer);clearTimeout(zagPBSyncTimer)}catch(_){}
+ try{
+  const {error}=await zagSb.rpc('zag_delete_my_account');
+  if(error)throw error;
+ }catch(e){
+  zagDeletingAccount=false;
+  if(btn){btn.disabled=false;btn.textContent='Delete account permanently'}
+  msg('Your account could not be deleted: '+(e?.message||e)+'. Nothing has been removed. Please try again.');
+  return;
+ }
+ // The account no longer exists: nothing may be saved or uploaded again from this session.
+ zagSession=null;
+ window.save=function(){};
+ try{await zagSb.auth.signOut({scope:'local'})}catch(_){}
+ try{const n=zagNativeNotifications();if(n){const pending=(await n.getPending())?.notifications||[];const ours=pending.filter(x=>Number(x.id)>=8200&&Number(x.id)<8300);if(ours.length)await n.cancel({notifications:ours.map(x=>({id:Number(x.id)}))})}}catch(_){}
+ try{localStorage.clear()}catch(_){}
+ try{sessionStorage.clear()}catch(_){}
+ modal('Account deleted','<div class=note style="font-size:14px;line-height:1.5">Your Zag Science account and its data have been deleted, and this iPhone has been reset. Thanks for training with Zag Science.</div><button class=pick onclick="location.reload()">OK</button>');
 }
 async function zagSignOut(){if(!zagSb)return;await zagSb.auth.signOut();zagSession=null;zagCloseAccount();zagRefreshAccountStatus();setTimeout(()=>modal('Signed out','<div class=note>You have been signed out. Your existing workout data is still stored on this device.</div>'),100)}
 async function zagForgotPassword(){if(!zagSb)return;const email=(document.getElementById('zagAuthEmail')?.value||'').trim();if(!email){zagAuthMessage('Enter your email first.',true);return}zagAuthMessage('Sending reset email…');const {error}=await zagSb.auth.resetPasswordForEmail(email,{redirectTo:'https://kadotz.github.io/Zag-Science/'});zagAuthMessage(error?(error.message||'Could not send reset email.'):'Password reset email sent.',!!error)}
@@ -4322,7 +4371,7 @@ async function zagInitStateSync(){
  }finally{zagStateSyncBusy=false;}
 }
 function zagQueueStateSync(){
- if(zagStateSyncSuppress||!zagSession?.user)return;
+ if(zagStateSyncSuppress||!zagSession?.user||(typeof zagDeletingAccount!=='undefined'&&zagDeletingAccount))return;
  zagStateChangeCounter++;
  zagSetCloudBackupStatus('Waiting to back up…');
  clearTimeout(zagStateSyncTimer);

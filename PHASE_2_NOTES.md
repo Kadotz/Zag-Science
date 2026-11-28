@@ -80,3 +80,8 @@ The old v3 migration no longer copies values. Maxes it copied in September are l
 - Developer Test Mode is unchanged (still TestFlight only).
 - TODO before submission: the Privacy Policy link points to https://kadotz.github.io/Zag-Science/privacy.html, which must exist.
 - Tests: `tests/e2e/purchases.e2e.cjs` (21 checks with a simulated StoreKit plugin).
+
+## Account deletion (28 Nov) — release step 4
+- `supabase/001_delete_my_account.sql`: database function `zag_delete_my_account()` (security definer, acts only on auth.uid(); execute granted to signed-in users only). Hands hosted groups to the longest-standing other member, then deletes the auth user; existing ON DELETE CASCADE keys remove profile, PBs, workout backups, push tokens and memberships. Must be run once in the Supabase SQL Editor.
+- `index.html`: Settings → Account → "Delete account": explains what is deleted, that a Zag Pro subscription is billed by Apple (with Manage subscription), requires typing DELETE, calls the function, signs out, cancels pending reminders and erases all on-device data, then restarts fresh. On any error nothing is removed.
+- Tests: `tests/e2e/delete-account.e2e.cjs` (13 checks with a simulated Supabase client).
