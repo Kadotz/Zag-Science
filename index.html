@@ -1217,7 +1217,7 @@ function showStreakPopup(force=false){
  let title=lost?"STREAK LOST":(done?"WORKOUT COMPLETE":"REST DAY");
  let msg=lost?"Start again today and build it back up.":(done?"Workout complete. Your streak has been extended.":`Streak protected. Rest day ${Number(st.streak.restUsed||0)} of ${st.streakRestDays} used.`);
  let arm=lost?streakLostArmAsset:(done?streakArmAsset:streakRestArmAsset);
- let o=document.createElement("div");o.className="streakOverlay";o.innerHTML=`<div class=streakPopup><div class="streakHero ${lost?'streakLost':''}"><div class=streakArmWrap><img class=streakPopupStateArm src="${arm}" alt="Streak state arm"></div><div class=big>${st.streak.count||0}</div></div><h2>${title}</h2><div style="font-size:18px;font-weight:900;color:#ef9cff">DAY STREAK</div><p>${msg}</p><button class=pick onclick="zagStreakPopupContinue(this)">LET'S GO</button></div>`;
+ let o=document.createElement("div");o.className="streakOverlay";o.innerHTML=`<div class=streakPopup><div class="streakHero ${lost?'streakLost':''}"><div class=streakArmWrap><img class=streakPopupStateArm src="${arm}" alt="Streak state arm"></div><div class=big>${st.streak.count||0}</div></div><h2>${title}</h2><div style="font-size:18px;font-weight:900;color:#ef9cff">DAY STREAK</div>${force?zagPBPopupHTML():""}<p>${msg}</p><button class=pick onclick="zagStreakPopupContinue(this)">LET'S GO</button></div>`;
  document.body.appendChild(o);st.streak.lastPopup=k;save();
 }
 function toggleExerciseCard(i){let el=document.getElementById('exercise-'+i);if(el){el.classList.toggle('collapsed');let b=el.querySelector('.exerciseExpand');if(b)b.textContent=el.classList.contains('collapsed')?'EXPAND':'COLLAPSE';zagRememberWorkoutPanels()}}
@@ -1362,13 +1362,22 @@ function zagValidLoggedSet(ex,kg,reps){
  return Number.isFinite(w)&&Number.isFinite(r)&&w>=0&&w<=9999&&Number.isInteger(r*2)&&r>=0.5&&r<=1000;
 }
 function zagSetValidationMessage(){return 'Enter at least 0.5 reps (in half-rep steps) and a valid weight for each completed set. Zero weight is allowed; reps must be greater than zero.'}
+// A PB is a heavier weight than the current maximum, or more reps at the current maximum weight.
 function zagRecordPB(ex,kg,reps){
  kg=Number(kg);reps=Number(reps);
- if(!zagValidLoggedSet(ex,kg,reps)||kg<=0||kg<=Number(st.max[ex]||0))return false;
- const old=Number(st.max[ex]||0);
+ if(!zagValidLoggedSet(ex,kg,reps)||kg<=0)return false;
+ st.repsAtMax=st.repsAtMax||{};
+ const old=Number(st.max[ex]||0),oldReps=Number(st.repsAtMax[ex]||0);
+ const heavier=kg>old,moreReps=old>0&&Math.abs(kg-old)<1e-6&&reps>oldReps;
+ if(!heavier&&!moreReps)return false;
  st.prHistory[ex]=st.prHistory[ex]||[];
- st.prHistory[ex].unshift({date:new Date().toLocaleDateString(),from:old,to:kg,reps});
- st.max[ex]=kg;st.repsAtMax[ex]=reps;
+ st.prHistory[ex].unshift({date:new Date().toLocaleDateString(),from:old,to:kg,reps,fromReps:oldReps});
+ st.max[ex]=heavier?kg:old;st.repsAtMax[ex]=reps;
+ // Remembered until the workout is finished, so the Workout Complete pop-up can show it even when
+ // the PB was saved earlier by NEXT EXERCISE.
+ if(!Array.isArray(st.pbPending))st.pbPending=[];
+ st.pbPending.push({exercise:ex,kg,reps,from:old,fromReps:oldReps,at:Date.now()});
+ if(st.pbPending.length>50)st.pbPending=st.pbPending.slice(-50);
  // A genuine new completed PB supersedes an older manual override.
  const manual=typeof zagManualPBOverrides==='function'?zagManualPBOverrides():{};
  if(Object.prototype.hasOwnProperty.call(manual,ex)){
@@ -1376,6 +1385,27 @@ function zagRecordPB(ex,kg,reps){
  }
  zagPBDirty=zagPBDirty||new Set();zagPBDirty.add(ex);
  return true;
+}
+// The PBs set in the workout being finished: one line per exercise, from its starting best to its new best.
+function zagTakeSessionPBs(sets){
+ const pending=Array.isArray(st.pbPending)?st.pbPending:[],done=new Set((sets||[]).map(v=>v.exercise+'|'+Number(v.kg)+'|'+Number(v.reps)));
+ const byEx=new Map();
+ pending.forEach(p=>{if(!done.has(p.exercise+'|'+Number(p.kg)+'|'+Number(p.reps)))return;const cur=byEx.get(p.exercise);if(!cur)byEx.set(p.exercise,{exercise:p.exercise,from:p.from,fromReps:p.fromReps,kg:p.kg,reps:p.reps});else{cur.kg=p.kg;cur.reps=p.reps}});
+ const finished=new Set((sets||[]).map(v=>v.exercise));
+ st.pbPending=pending.filter(p=>!finished.has(p.exercise));
+ return [...byEx.values()];
+}
+function zagPBPopupHTML(){
+ const list=Array.isArray(window.zagFinishPBs)?window.zagFinishPBs:[];window.zagFinishPBs=null;
+ if(!list.length)return '';
+ const line=p=>{
+  const r=n=>esc(n)+(Number(n)===1?' rep':' reps');
+  const heavier=p.kg>p.from;
+  const was=p.from>0?' <span style="opacity:.7">(was '+esc(weightText(p.from))+(p.fromReps?' × '+esc(p.fromReps):'')+')</span>':' <span style="opacity:.7">(first recorded max)</span>';
+  return '<div style="margin-top:6px"><b>'+esc(p.exercise)+'</b><br>'+(heavier?esc(weightText(p.kg))+' × '+esc(p.reps):r(p.reps)+' at '+esc(weightText(p.kg)))+(heavier?was:' <span style="opacity:.7">(was '+r(p.fromReps)+')</span>')+'</div>';
+ };
+ const shown=list.slice(0,5),more=list.length-shown.length;
+ return '<div class="zagPBCelebrate" style="margin:14px auto 4px;max-width:340px;padding:12px 14px;border:1.5px solid #e73cff;border-radius:12px;background:rgba(231,60,255,.13);box-shadow:0 0 16px rgba(231,60,255,.35);font-size:14px;line-height:1.35;text-align:center"><div style="font-size:17px;font-weight:900;color:#ef9cff;letter-spacing:.5px">'+(list.length>1?'NEW PBs!':'NEW PB!')+'</div><div style="margin-top:2px;opacity:.85">Congratulations, you beat your best.</div>'+shown.map(line).join('')+(more>0?'<div style="margin-top:6px;opacity:.8">+ '+more+' more</div>':'')+'</div>';
 }
 function zagAnimateExerciseScroll(target,landscape=false,onDone){
  if(window._zagScrollAnim)cancelAnimationFrame(window._zagScrollAnim);
@@ -1525,7 +1555,9 @@ function finish(){
  // Sets logged today for an exercise that was then swapped out are recorded under that exercise.
  zagOrphanDraftEntries(st.day,mains).forEach(v=>entries.push(v));
  if(!entries.length){alert('Log at least one valid set before finishing your workout.');return;}
- entries.forEach(v=>{rec.sets.push(v);if(zagRecordPB(v.exercise,v.kg,v.reps))prs.push(v.exercise+' '+weightText(v.kg))});
+ entries.forEach(v=>{rec.sets.push(v);zagRecordPB(v.exercise,v.kg,v.reps)});
+ // PBs from this workout (including ones saved earlier by NEXT EXERCISE) for the Workout Complete pop-up.
+ window.zagFinishPBs=zagTakeSessionPBs(rec.sets);
  st.history.unshift(rec);
 st.recommendedDay=(st.day+1)%st.days.length;
  if(typeof zagRescheduleNative==="function")setTimeout(()=>zagRescheduleNative().catch(console.warn),0);

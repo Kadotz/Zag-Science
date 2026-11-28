@@ -67,3 +67,7 @@ The old v3 migration no longer copies values. Maxes it copied in September are l
 ## Later fixes (13 Nov)
 - Tips: the Weight Converter page was listed twice (`tip-transparent-10.webp` and `tip-transparent-11.webp` are the same image). The second entry is removed from the sequence; the file itself is left in place.
 - Day editor (Edit Split → Edit exercises in a day): × on a main exercise now moves it to the top of Extras instead of deleting it; extras show ＋, which moves the exercise to the end of the day's main exercises. Dragging still works.
+
+## PB pop-up (28 Nov)
+- A PB is now a heavier weight than your max, OR more reps at your max weight (e.g. 180 kg x 3 when the best was 180 kg x 2). The reps PB updates "reps at max" and is saved to PB history and the cloud like a weight PB.
+- The Workout Complete pop-up shows a "NEW PB!" box under DAY STREAK and above the message and button, one line per exercise, from where it started the workout to the new best. PBs saved earlier in the workout by NEXT EXERCISE are included. Shows up to 5, then "+ N more". No box when there was no PB.

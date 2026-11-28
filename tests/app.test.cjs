@@ -109,3 +109,15 @@ test('Developer Test Mode is explicitly marked TestFlight-only (NOT a production
   assert.match(html,/zag_dev_pro_test_only/);
   assert.match(html,/NEVER ship this file to the public App Store/);
 });
+test('more reps at the current maximum weight is also a PB', () => {
+  const st = { max: { Deadlift: 180 }, repsAtMax: { Deadlift: 2 }, prHistory: {} };
+  const c = context(['zagIsBodyweightExercise', 'zagValidLoggedSet', 'zagRecordPB'], { st, zagPBDirty: new Set() });
+  assert.equal(c.zagRecordPB('Deadlift', 180, 2), false, 'same weight, same reps');
+  assert.equal(c.zagRecordPB('Deadlift', 175, 9), false, 'lighter weight never counts');
+  assert.equal(c.zagRecordPB('Deadlift', 180, 3), true, 'one more rep at the max weight');
+  assert.equal(st.max.Deadlift, 180); assert.equal(st.repsAtMax.Deadlift, 3);
+  assert.equal(c.zagRecordPB('Deadlift', 185, 1), true, 'heavier weight');
+  assert.equal(st.max.Deadlift, 185); assert.equal(st.repsAtMax.Deadlift, 1);
+  assert.equal(st.prHistory.Deadlift.length, 2);
+  assert.equal(JSON.stringify(st.pbPending.map(p => [p.kg, p.reps, p.from, p.fromReps])), JSON.stringify([[180, 3, 180, 2], [185, 1, 180, 3]]));
+});

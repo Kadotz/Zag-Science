@@ -199,6 +199,33 @@ function oldInstall() {
     same(errors, [], 'no script errors during split editing');
     await ctx.close(); }
 
+  console.log('E. PBs in the Workout Complete pop-up');
+  { const { ctx, page, errors } = await open(null);
+    await S(page, () => { zagSetMax('Deadlift', '180', 2); zagSetMax('Squats', '100', 5); zagSetMax('Leg Extension', '50', 8); st.day = 3; workout(); });
+    // Squats PB saved early by NEXT EXERCISE; Deadlift: one more rep at 180, then a heavier single; Leg Extension: no PB.
+    await S(page, () => { st.draft[k('Squats', 5)] = { kg: 105, r: 5, done: true }; completeExercise(4);
+      st.draft[k('Deadlift', 5)] = { kg: 180, r: 3, done: true }; st.draft[k('Deadlift', 6)] = { kg: 185, r: 1, done: true }; st.draft[k('Leg Extension', 5)] = { kg: 40, r: 8, done: true }; save(); finish(); });
+    await page.waitForTimeout(300);
+    const pop = await S(page, () => { const box = document.querySelector('.streakPopup'), pb = box && box.querySelector('.zagPBCelebrate'); return { text: pb ? pb.innerText.replace(/\s+/g, ' ') : '', after: pb && pb.previousElementSibling ? pb.previousElementSibling.textContent : '', before: pb && pb.nextElementSibling ? pb.nextElementSibling.tagName + ':' + pb.nextElementSibling.textContent.slice(0, 20) : '' }; });
+    ok(/NEW PBs!/.test(pop.text) && /Deadlift 185 kg × 1 \(was 180 kg × 2\)/.test(pop.text) && /Squats 105 kg × 5 \(was 100 kg × 5\)/.test(pop.text) && !/Leg Extension/.test(pop.text), 'pop-up lists Deadlift (from its starting best) and Squats, not Leg Extension', pop.text);
+    ok(pop.after === 'DAY STREAK' && pop.before.startsWith('P:Workout complete'), 'PB box sits under DAY STREAK, above the message and button', pop);
+    await page.screenshot({ path: process.env.ZAG_SHOT || '/dev/null' }).catch(() => {});
+    await closePopup(page);
+    ok(await S(page, () => st.max.Deadlift === 185 && st.repsAtMax.Deadlift === 1 && (st.pbPending || []).length === 0), 'maxes saved and nothing left pending');
+    // A reps-only PB, then a workout with no PB shows no box.
+    await S(page, () => { st.day = 3; workout(); st.draft[k('Deadlift', 5)] = { kg: 185, r: 2, done: true }; save(); finish(); }); await page.waitForTimeout(300);
+    const pop2 = await S(page, () => (document.querySelector('.streakPopup .zagPBCelebrate') || {}).innerText || '');
+    ok(/NEW PB!/.test(pop2) && /2 reps at 185 kg \(was 1 rep\)/.test(pop2.replace(/\s+/g, ' ')), 'more reps at the max weight is shown as a PB', pop2);
+    await closePopup(page);
+    await S(page, () => { st.day = 3; workout(); st.draft[k('Deadlift', 5)] = { kg: 100, r: 5, done: true }; save(); finish(); }); await page.waitForTimeout(300);
+    ok(await S(page, () => !!document.querySelector('.streakPopup') && !document.querySelector('.streakPopup .zagPBCelebrate')), 'no PB box when no PB was set');
+    await closePopup(page);
+    // A NEXT EXERCISE PB on a day that is never finished does not appear when another day is finished.
+    await S(page, () => { zagSetMax('Barbell Row', '100', 5); st.day = 0; workout(); st.draft[k('Barbell Row', 5)] = { kg: 110, r: 5, done: true }; completeExercise(1); st.day = 2; workout(); st.draft[k('Weighted Tricep Dips', 5)] = { kg: 10, r: 8, done: true }; save(); finish(); }); await page.waitForTimeout(300);
+    ok(await S(page, () => !/Barbell Row/.test((document.querySelector('.streakPopup .zagPBCelebrate') || {}).innerText || '')), 'PBs from an unfinished day are not shown for a different day');
+    same(errors, [], 'no script errors during the PB run');
+    await ctx.close(); }
+
   await browser.close(); server.close();
   console.log(`\n${pass} checks passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('HARNESS FAILURE', e); process.exit(2); });
