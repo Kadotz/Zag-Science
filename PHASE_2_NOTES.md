@@ -85,3 +85,8 @@ The old v3 migration no longer copies values. Maxes it copied in September are l
 - `supabase/001_delete_my_account.sql`: database function `zag_delete_my_account()` (security definer, acts only on auth.uid(); execute granted to signed-in users only). Hands hosted groups to the longest-standing other member, then deletes the auth user; existing ON DELETE CASCADE keys remove profile, PBs, workout backups, push tokens and memberships. Must be run once in the Supabase SQL Editor.
 - `index.html`: Settings → Account → "Delete account": explains what is deleted, that a Zag Pro subscription is billed by Apple (with Manage subscription), requires typing DELETE, calls the function, signs out, cancels pending reminders and erases all on-device data, then restarts fresh. On any error nothing is removed.
 - Tests: `tests/e2e/delete-account.e2e.cjs` (13 checks with a simulated Supabase client).
+
+## Email addresses hidden (28 Nov)
+- Sign-in is by email address only. The username -> email lookup (`zag_login_email_for_username`) can no longer be called by the app or anyone else (`supabase/002_hide_login_emails.sql`). Password reset asks for an email address. Usernames still show in groups and leaderboards.
+- Applied to the live Supabase project on 28 Nov, together with `001_delete_my_account.sql`, and verified: deletion function exists, callable by signed-in users only; email lookup callable by neither signed-out nor signed-in users.
+- Tests: `tests/e2e/sign-in.e2e.cjs` (6 checks).

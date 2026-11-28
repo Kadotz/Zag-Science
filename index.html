@@ -4074,7 +4074,7 @@ function zagFirstLaunchAccountGuide(){
 function zagAccountStatusText(){return zagSession?.user ? `Signed in as ${esc(zagSession.user.user_metadata?.username||zagSession.user.email||'Zag Science user')}` : 'Not signed in';}
 function zagRefreshAccountStatus(){const el=document.getElementById('zagAccountStatus');if(el)el.textContent=zagAccountStatusText()}
 function zagAuthMessage(msg,bad=false){const el=document.getElementById('zagAuthMsg');if(el){el.textContent=msg||'';el.style.color=bad?'#ff7b9b':'#c99cff'}}
-function zagAuthForm(mode){zagAuthMode=mode;const signup=mode==='signup';return `<div class=zagAuthTabs><button class="btn ${!signup?'active':''}" onclick="zagSwitchAuth('signin')">Sign In</button><button class="btn ${signup?'active':''}" onclick="zagSwitchAuth('signup')">Create Account</button></div>${signup?`<label class=zagAuthField><span>Username</span><input id=zagAuthUsername autocomplete=username maxlength=24 placeholder="Choose a username"></label>`:''}<label class=zagAuthField><span>${signup?'Email':'Email or username'}</span><input id=zagAuthEmail ${signup?'type=email autocomplete=email':'type=text autocomplete=username'} placeholder="${signup?'you@example.com':'Email or username'}"></label><label class=zagAuthField><span>Password</span><input id=zagAuthPassword type=password autocomplete="${signup?'new-password':'current-password'}" placeholder="${signup?'At least 6 characters':'Your password'}"></label>${signup?`<div class=zagVerifyEmailNote><b>VERIFY EMAIL</b><span>After creating your account, open the Zag Science verification email and confirm your address.</span></div>`:''}<div id=zagAuthMsg class=zagAuthMsg></div><button class=pick style="width:100%" onclick="zagSubmitAuth()">${signup?'Create Account':'Sign In'}</button>${!signup?`<button class=btn style="width:100%;margin-top:8px" onclick="zagForgotPassword()">Forgot password</button>`:''}`}
+function zagAuthForm(mode){zagAuthMode=mode;const signup=mode==='signup';return `<div class=zagAuthTabs><button class="btn ${!signup?'active':''}" onclick="zagSwitchAuth('signin')">Sign In</button><button class="btn ${signup?'active':''}" onclick="zagSwitchAuth('signup')">Create Account</button></div>${signup?`<label class=zagAuthField><span>Username</span><input id=zagAuthUsername autocomplete=username maxlength=24 placeholder="Choose a username"></label>`:''}<label class=zagAuthField><span>Email</span><input id=zagAuthEmail type=email autocomplete=email placeholder="you@example.com"></label><label class=zagAuthField><span>Password</span><input id=zagAuthPassword type=password autocomplete="${signup?'new-password':'current-password'}" placeholder="${signup?'At least 6 characters':'Your password'}"></label>${signup?`<div class=zagVerifyEmailNote><b>VERIFY EMAIL</b><span>After creating your account, open the Zag Science verification email and confirm your address.</span></div>`:''}<div id=zagAuthMsg class=zagAuthMsg></div><button class=pick style="width:100%" onclick="zagSubmitAuth()">${signup?'Create Account':'Sign In'}</button>${!signup?`<button class=btn style="width:100%;margin-top:8px" onclick="zagForgotPassword()">Forgot password</button>`:''}`}
 function zagCloseAccount(){document.getElementById('zagAccountRoot')?.remove()}
 function zagRenderAccount(mode='signin'){
   zagAuthMode=mode;
@@ -4121,7 +4121,7 @@ async function zagSubmitAuth(){
  if(!zagSb)return;
  const identifier=(document.getElementById('zagAuthEmail')?.value||'').trim();
  const password=document.getElementById('zagAuthPassword')?.value||'';
- if(!identifier||!password){zagAuthMessage(zagAuthMode==='signup'?'Enter your email and password.':'Enter your email or username and password.',true);return}
+ if(!identifier||!password){zagAuthMessage('Enter your email and password.',true);return}
  zagAuthMessage('Please wait…');
  try{
    if(zagAuthMode==='signup'){
@@ -4139,13 +4139,9 @@ async function zagSubmitAuth(){
        if(el){el.innerHTML='<b style="font-size:14px;color:#fff">VERIFY EMAIL</b><br>Account created. Open the Zag Science verification email, confirm your address, then return here and sign in.';el.style.color='#c99cff'}
      }
    }else{
-     let email=identifier;
-     if(!identifier.includes('@')){
-       const r=await zagSb.rpc('zag_login_email_for_username',{username_input:identifier});
-       if(r.error)throw new Error('Username login needs the latest Zag Science Supabase update.');
-       email=typeof r.data==='string'?r.data:(Array.isArray(r.data)?r.data[0]:r.data);
-       if(!email)throw new Error('Username not found.');
-     }
+     // Sign-in is by email address only, so nobody's email can be looked up from a username.
+     if(!identifier.includes('@')){zagAuthMessage('Sign in with your email address.',true);return}
+     const email=identifier;
      const {data,error}=await zagSb.auth.signInWithPassword({email,password});
      if(error)throw error;
      zagSession=data.session;zagCloseAccount();zagRefreshAccountStatus();
@@ -4204,7 +4200,7 @@ async function zagDeleteAccountConfirm(){
  modal('Account deleted','<div class=note style="font-size:14px;line-height:1.5">Your Zag Science account and its data have been deleted, and this iPhone has been reset. Thanks for training with Zag Science.</div><button class=pick onclick="location.reload()">OK</button>');
 }
 async function zagSignOut(){if(!zagSb)return;await zagSb.auth.signOut();zagSession=null;zagCloseAccount();zagRefreshAccountStatus();setTimeout(()=>modal('Signed out','<div class=note>You have been signed out. Your existing workout data is still stored on this device.</div>'),100)}
-async function zagForgotPassword(){if(!zagSb)return;const email=(document.getElementById('zagAuthEmail')?.value||'').trim();if(!email){zagAuthMessage('Enter your email first.',true);return}zagAuthMessage('Sending reset email…');const {error}=await zagSb.auth.resetPasswordForEmail(email,{redirectTo:'https://kadotz.github.io/Zag-Science/'});zagAuthMessage(error?(error.message||'Could not send reset email.'):'Password reset email sent.',!!error)}
+async function zagForgotPassword(){if(!zagSb)return;const email=(document.getElementById('zagAuthEmail')?.value||'').trim();if(!email||!email.includes('@')){zagAuthMessage('Enter your email address to reset your password.',true);return}zagAuthMessage('Sending reset email…');const {error}=await zagSb.auth.resetPasswordForEmail(email,{redirectTo:'https://kadotz.github.io/Zag-Science/'});zagAuthMessage(error?(error.message||'Could not send reset email.'):'Password reset email sent.',!!error)}
 let zagPBSyncTimer=null,zagPBSyncBusy=false,zagPBSyncSuppress=false,zagPBDirty=new Set();
 function zagPBMap(){const out={};Object.keys(st.max||{}).sort().forEach(ex=>{const kg=Number(st.max[ex]||0);if(Number.isFinite(kg)&&kg>=0)out[ex]={kg:Math.round(kg*1000)/1000,reps:Number(st.repsAtMax?.[ex]||0)||null};});return out}
 function zagPBSignature(map=zagPBMap()){return JSON.stringify(map)}
