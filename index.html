@@ -2128,7 +2128,7 @@ async function zagCheckStreakSchedule(){
 function streakReminderTimeSetting(){
   return `<div class=settingLine><div class=grow><b style="font-size:15px">Streak reminder time</b><div class=note style="margin-top:4px">If you have not trained that day, remind you at this time.</div></div><input type="time" class=week value="${st.streakReminderTime}" onchange="zagCommitStreakTime(this)" style="min-width:110px"></div><div class="note" style="padding:7px 0 3px">Reminders are skipped after a completed workout or rest day.</div><div id="zagStreakScheduleStatus" class="note" style="font-size:12px;line-height:1.45;padding:3px 0 9px" aria-live="polite"></div>`;
 }
-function settings(){setActiveNav("settings");document.getElementById("screen").innerHTML=`<div class=title><h1>Settings</h1></div><div class=pagecard><div class=accountRow><div class=accountIcon style="font-size:18px;font-weight:900">ZS</div><div class=grow><b>Account & Cloud</b><div class=coming id="zagAccountStatus">${zagAccountStatusText()}</div></div>${zagSession?.user?`<button class=btn onclick="zagChangeUsername()">Change Username</button>`:""}<button class=btn onclick="openZagAccount()">Account</button></div></div><div class=pagecard><b>Training</b>
+function settings(){setActiveNav("settings");document.getElementById("screen").innerHTML=`<div class=title><h1>Settings</h1></div><div class=pagecard><div class=accountRow><div class=accountIcon style="font-size:18px;font-weight:900">ZS</div><div class=grow><b>Account & Cloud</b><div class=coming id="zagAccountStatus">${zagAccountStatusText()}</div></div>${zagSession?.user?`<button class=btn onclick="zagChangeUsername()">Change Username</button>`:""}<button class=btn onclick="openZagAccount()">Account</button></div></div>${typeof zagProSettingsHTML==='function'?zagProSettingsHTML():''}<div class=pagecard><b>Training</b>
 <div class=settingLine><div class=grow><b style="font-size:15px">Stick Week</b><div class=note style="margin-top:4px">Locks every exercise to Stick Week: the Week 8 PB sets through 105%, followed by 4 empty back-off set slots.</div></div><button class="btn stickWeekSwitch ${st.stickWeek?'on':''}" onclick="toggleStickWeek()">${st.stickWeek?"On":"Off"}</button></div>
 <div class=settingLine><div class=grow><b style="font-size:15px">Weight Units</b><div class=note style="margin-top:4px">Changes weights throughout Zag Science.</div></div><button class=btn onclick="toggleWeightUnit()">${weightUnit()}</button></div><div class=note>Tap to switch between kilograms and pounds. All displayed and entered weights convert automatically.</div>
 <div class=settingLine><div class=grow><b style="font-size:15px">Bodyweight</b><div class=note style="margin-top:4px">Used for bodyweight-ratio leaderboards.</div></div><div style="display:flex;align-items:center;gap:6px"><input id=zagBodyweightInput class=cell type=number inputmode=decimal step=0.1 min=1 value="${zagBodyweightDisplay()}" placeholder="—" style="width:82px;padding:8px;text-align:right"><span class=small>${weightUnit()}</span><button class=btn onclick="zagSaveBodyweight(document.getElementById('zagBodyweightInput'))">Save</button></div></div></div><div class=pagecard><b>Notifications</b>
@@ -2472,11 +2472,12 @@ document.addEventListener("visibilitychange",()=>{
 
 .groupSectionBox{border:1.5px solid #b82bd8;border-radius:14px;padding:12px;margin:12px 0 18px;background:linear-gradient(180deg,rgba(15,9,25,.96),rgba(4,6,13,.98));box-shadow:0 0 14px #a726d72b}.groupSectionBox .pagecard{margin-left:0;margin-right:0}.groupSectionBox .groupHero{margin-top:0}.groupSectionLabel{display:none!important;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#df8cff;margin:1px 2px 8px}.createAnotherGroup{width:100%;font-size:16px;padding:13px;margin:2px 0 12px}.podiumMedal img,.rankMedalImg{display:block;object-fit:contain;margin:auto}.podiumMedal img{width:54px;height:54px}.rankMedalImg{width:42px;height:42px}.showcaseNote{font-size:9px;color:#b990ca;margin-top:3px}
 </style>
-<div id="zagProOverlay" class="zagProOverlay" aria-hidden="true"><div class="zagProPanel"><button class="zagProClose" type="button" onclick="closeZagPro(event)">×</button><h2>ZAG PRO</h2><p class="zagProSub">More control. More ways to train.</p><div class="zagProFeatures">✓ Edit your workout splits<br>✓ Edit exercises on individual days<br>✓ Add &amp; remove exercises<br>✓ Leaderboards &amp; group features<br>✓ Future Zag Pro features</div><button class="zagPlan" type="button" onclick="zagPurchase('monthly')"><strong>£1.99 / month</strong><small>First month FREE · Cancel anytime</small></button><button class="zagPlan zagLifetime" type="button" onclick="zagPurchase('lifetime')"><span class="zagEarly">EARLY ACCESS OFFER</span><strong>£9.99 LIFETIME</strong><small>Pay once · Keep Zag Pro for life</small></button><div class="zagFine">Free version includes the GOAT Split, percentage workout plan and core workout tracking.</div></div></div>
+<div id="zagProOverlay" class="zagProOverlay" aria-hidden="true"><div class="zagProPanel"><button class="zagProClose" type="button" onclick="closeZagPro(event)">×</button><h2>ZAG PRO</h2><p class="zagProSub">More control. More ways to train.</p><div class="zagProFeatures">✓ Edit your workout splits<br>✓ Edit exercises on individual days<br>✓ Add &amp; remove exercises<br>✓ Leaderboards &amp; group features<br>✓ Future Zag Pro features</div><div id="zagProPlans"><button class="zagPlan" type="button" onclick="zagPurchase('monthly')"><strong>£1.99 / month</strong><small>First month FREE · Cancel anytime</small></button><button class="zagPlan zagLifetime" type="button" onclick="zagPurchase('lifetime')"><span class="zagEarly">EARLY ACCESS OFFER</span><strong>£9.99 LIFETIME</strong><small>Pay once · Keep Zag Pro for life</small></button></div><div class="zagFine">Free version includes the GOAT Split, percentage workout plan and core workout tracking.</div></div></div>
 <script>
 function openZagPro(e){if(e){e.preventDefault();e.stopPropagation()}const o=document.getElementById('zagProOverlay');o.classList.add('open');o.setAttribute('aria-hidden','false')}
 function closeZagPro(e){if(e){e.preventDefault();e.stopPropagation()}const o=document.getElementById('zagProOverlay');o.classList.remove('open');o.setAttribute('aria-hidden','true')}
-function zagPurchase(plan){alert("Apple purchases are not connected yet. This test build supports Developer Test Mode only. StoreKit purchase verification and Restore Purchases must be implemented and tested before public release.")}
+// Replaced by the StoreKit purchase flow in the zag-storekit-purchases script.
+function zagPurchase(plan){alert("Purchases are still loading. Please try again in a moment.")}
 document.getElementById('zagProOverlay').addEventListener('click',function(e){if(e.target===this)closeZagPro(e)});
 </script>
 
@@ -5283,6 +5284,128 @@ window.addEventListener('load',()=>{
    'zagCreateOnlineGroup'].forEach(zagGateFunction);
 });
 </script>
+<script id="zag-storekit-purchases">
+// Zag Pro purchases (Apple StoreKit 2 through the native ZagPurchases plugin).
+// Pro is granted only from Apple-verified transactions reported by the native side.
+(function(){
+ const IDS={monthly:'com.zagscience.app.pro.monthly',lifetime:'com.zagscience.app.pro.lifetime'};
+ // Must point to a real, public page before App Store submission.
+ const PRIVACY_URL='https://kadotz.github.io/Zag-Science/privacy.html';
+ // Apple's standard licence agreement (used unless a custom one is set in App Store Connect).
+ const TERMS_URL='https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
+ const CACHE='zagProEntitlementCacheV1';
+ let native=null,nativeLooked=false,products={},productsLoaded=false,productsError='',busy=false,status=null,lastCheck=0;
+ function plugin(){
+  if(nativeLooked)return native;
+  nativeLooked=true;
+  try{
+   if(typeof zagIsNativeIOS==='function'&&!zagIsNativeIOS())return native=null;
+   native=window.ZagNativePlugins?.ZagPurchases||(window.Capacitor?.registerPlugin?window.Capacitor.registerPlugin('ZagPurchases'):null)||null;
+  }catch(_){native=null}
+  return native;
+ }
+ function cacheRead(){try{return JSON.parse(localStorage.getItem(CACHE)||'null')}catch(_){return null}}
+ function cacheWrite(v){try{localStorage.setItem(CACHE,JSON.stringify(v))}catch(_){}}
+ function stillValid(c){return !!(c&&c.active&&(c.lifetime||(Number(c.expiresAt)>Date.now())))}
+ // Until Apple answers on this launch (normally within a second, and also offline), use the last
+ // Apple-verified answer so a paying user doesn't see Free flash up. Apple's answer always replaces it.
+ (function(){const c=cacheRead();if(plugin()&&stillValid(c)){status=c;window.zagApplyVerifiedEntitlement({verified:true,active:true})}})();
+ function refreshPages(){
+  try{renderPlans()}catch(_){}
+  let page='';try{page=sessionStorage.getItem('zagActivePage')||''}catch(_){}
+  // Only the pages that look different for Pro are redrawn, so nothing being typed is lost.
+  if(['groups','history','settings'].includes(page)&&typeof zagRoutes==='object'&&zagRoutes[page]){try{zagRoutes[page]()}catch(_){}}
+ }
+ function apply(result){
+  if(!result||result.verified!==true)return;
+  const was=window.zagVerifiedProEntitled===true;
+  status={active:!!result.active,productId:result.productId||'',lifetime:!!result.lifetime,expiresAt:Number(result.expiresAt)||0,at:Date.now()};
+  cacheWrite(status);
+  window.zagApplyVerifiedEntitlement({verified:true,active:status.active});
+  if(was!==status.active)refreshPages();else{try{renderPlans()}catch(_){}}
+ }
+ async function check(force){
+  const p=plugin();if(!p)return;
+  if(!force&&Date.now()-lastCheck<60000)return;
+  lastCheck=Date.now();
+  try{apply(await p.entitlement())}catch(e){console.warn('Zag Pro entitlement check failed',e)}
+ }
+ async function loadProducts(){
+  const p=plugin();if(!p||productsLoaded)return;
+  try{
+   const r=await p.products();products={};
+   (r&&r.products||[]).forEach(x=>{products[x.id]=x});
+   productsLoaded=!!(products[IDS.monthly]||products[IDS.lifetime]);productsError=productsLoaded?'':'Prices are not available right now.';
+  }catch(e){productsError='Prices could not be loaded. Check your connection and try again.'}
+  renderPlans();
+ }
+ function fmtDate(ms){try{return new Date(ms).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}catch(_){return ''}}
+ function legalHTML(m){
+  const price=m?.displayPrice||'£1.99',intro=m?.introOffer;
+  const trial=intro&&intro.free?'After the '+esc(String(intro.period).replace(' ','-'))+' free trial, ':'';
+  return '<div class="zagFine zagLegal" style="text-align:left;line-height:1.5;margin-top:12px">Zag Pro Monthly is an auto-renewing subscription. '+trial+esc(price)+' per month is charged to your Apple Account and renews automatically unless cancelled at least 24 hours before the end of the current period. You can manage or cancel it at any time in your Apple Account settings. Zag Pro Lifetime is a one-off payment.<br><a href="'+TERMS_URL+'" target="_blank" rel="noopener" style="color:#e2b4ef">Terms of Use</a> · <a href="'+PRIVACY_URL+'" target="_blank" rel="noopener" style="color:#e2b4ef">Privacy Policy</a></div>';
+ }
+ function renderPlans(){
+  const host=document.getElementById('zagProPlans');if(!host)return;
+  const p=plugin(),m=products[IDS.monthly],l=products[IDS.lifetime];
+  if(status&&status.active){
+   const what=status.lifetime?'Zag Pro Lifetime':'Zag Pro Monthly'+(status.expiresAt?' · renews or ends '+esc(fmtDate(status.expiresAt)):'');
+   host.innerHTML='<div class="zagProFeatures" style="text-align:center;font-size:13px"><b style="color:#fff">You have Zag Pro</b><br>'+what+'</div>'+(!status.lifetime&&p?'<button class="btn" type="button" style="width:100%;margin-top:6px" onclick="zagManageSubscription()">Manage subscription</button>':'')+'<button class="btn" type="button" style="width:100%;margin-top:6px" onclick="zagRestorePurchases()">Restore Purchases</button>';
+   return;
+  }
+  const waiting=!!p&&!productsLoaded&&!productsError;
+  const mPrice=m?.displayPrice||'£1.99',lPrice=l?.displayPrice||'£9.99',intro=m?.introOffer;
+  // The free trial is only advertised to people Apple says are eligible for it.
+  const mSub=p?(waiting?'Loading price…':(intro&&intro.free?'First '+esc(String(intro.period).replace(/^1 /,''))+' FREE · then '+esc(mPrice)+'/month · Cancel anytime':'Cancel anytime')):'First month FREE · Cancel anytime';
+  host.innerHTML='<button class="zagPlan" type="button" '+(busy||waiting?'disabled ':'')+'onclick="zagPurchase(\'monthly\')"><strong>'+esc(mPrice)+' / month</strong><small>'+mSub+'</small></button>'
+   +'<button class="zagPlan zagLifetime" type="button" '+(busy||waiting?'disabled ':'')+'onclick="zagPurchase(\'lifetime\')"><span class="zagEarly">EARLY ACCESS OFFER</span><strong>'+esc(lPrice)+' LIFETIME</strong><small>Pay once · Keep Zag Pro for life</small></button>'
+   +(busy?'<div class="zagFine" style="color:#fff">Talking to the App Store…</div>':'')
+   +(productsError?'<div class="zagFine" style="color:#ff9bad">'+esc(productsError)+' <a href="#" onclick="event.preventDefault();zagRetryProPrices()" style="color:#e2b4ef">Retry</a></div>':'')
+   +'<button class="btn" type="button" style="width:100%;margin-top:4px" '+(busy?'disabled ':'')+'onclick="zagRestorePurchases()">Restore Purchases</button>'
+   +legalHTML(m);
+ }
+ window.zagRetryProPrices=function(){productsError='';productsLoaded=false;renderPlans();loadProducts()};
+ window.zagPurchase=async function(plan){
+  const p=plugin(),id=IDS[plan];
+  if(!p){alert('Zag Pro can be bought in the Zag Science iPhone app.');return;}
+  if(busy||!id)return;
+  busy=true;renderPlans();
+  try{
+   const r=await p.purchase({productId:id});
+   if(r.outcome==='purchased'){apply(r);closeZagPro();modal('Welcome to Zag Pro','<div class=note style="font-size:14px;line-height:1.5">Thanks for supporting Zag Science. Zag Pro is now unlocked on this iPhone.</div><button class=pick onclick="closeModal()">LET\'S GO</button>');}
+   else if(r.outcome==='pending')modal('Purchase pending','<div class=note>Your purchase is waiting for approval (for example Ask to Buy). Zag Pro unlocks automatically once it is approved.</div>');
+  }catch(e){alert(String(e?.message||e||'The purchase could not be completed.'));}
+  finally{busy=false;renderPlans();}
+ };
+ window.zagRestorePurchases=async function(){
+  const p=plugin();
+  if(!p){alert('Restore Purchases works in the Zag Science iPhone app.');return;}
+  if(busy)return;busy=true;renderPlans();
+  try{
+   const r=await p.restore();apply(r);
+   modal('Restore Purchases',r.active?'<div class=note>Zag Pro is active on this iPhone.</div>':'<div class=note>No Zag Pro purchase was found for the Apple Account signed in on this iPhone.</div>');
+  }catch(e){alert(String(e?.message||e||'Could not restore purchases.'));}
+  finally{busy=false;renderPlans();}
+ };
+ window.zagManageSubscription=async function(){
+  const p=plugin();
+  try{if(p)await p.manageSubscriptions();else throw 0}catch(_){window.open('https://apps.apple.com/account/subscriptions','_blank')}
+  setTimeout(()=>check(true),1500);
+ };
+ window.zagProSettingsHTML=function(){
+  const active=window.zagVerifiedProEntitled===true&&status&&status.active;
+  const line=active?(status.lifetime?'Zag Pro Lifetime':'Zag Pro Monthly'+(status.expiresAt?' · renews or ends '+esc(fmtDate(status.expiresAt)):'')):'Free';
+  return '<div class=pagecard><b>Zag Pro</b><div class=settingLine><div class=grow><b style="font-size:15px">Status</b><div class=note style="margin-top:4px">'+line+'</div></div>'+(active?'':'<button class=btn onclick="openZagPro(event)">Unlock</button>')+'</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class=btn onclick="zagRestorePurchases()">Restore Purchases</button>'+(active&&!status.lifetime?'<button class=btn onclick="zagManageSubscription()">Manage subscription</button>':'')+'</div></div>';
+ };
+ const baseOpen=window.openZagPro;
+ window.openZagPro=function(e){baseOpen(e);renderPlans();loadProducts();check(false)};
+ window.zagRenderProPlans=renderPlans;
+ const startListening=()=>{const p=plugin();if(!p)return;try{p.addListener('entitlementChanged',apply)}catch(_){}check(true)};
+ if(document.readyState==='complete')startListening();else window.addEventListener('load',startListening);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)check(false)});
+})();
+</script>
+
 
 <style id="zag-strength-progress-style">
 .zagStrengthLocked{text-align:center;padding:14px}

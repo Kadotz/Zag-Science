@@ -29,6 +29,10 @@ FileUtils.cp('native-widget/ZagWidgetPlugin.swift', File.join(base,'App/ZagWidge
 app_group_ref = project.main_group.find_subpath('App', true)
 bridge_ref = app_group_ref.new_file('ZagWidgetPlugin.swift')
 app.source_build_phase.add_file_reference(bridge_ref)
+# Zag Pro purchases (StoreKit 2), registered the same way as the widget plugin.
+FileUtils.cp('native-widget/ZagPurchasesPlugin.swift', File.join(base,'App/ZagPurchasesPlugin.swift'))
+purchases_ref = app_group_ref.new_file('ZagPurchasesPlugin.swift')
+app.source_build_phase.add_file_reference(purchases_ref)
 widget_group = project.main_group.find_subpath('ZagStrengthWidget', true)
 widget_file = widget_group.new_file('ZagStrengthWidget/ZagStrengthWidget.swift')
 widget = project.new_target(:app_extension, 'ZagStrengthWidget', :ios, '17.0')
@@ -123,10 +127,13 @@ abort "Missing Capacitor configuration: #{config_path}" unless File.exist?(confi
 require 'json'
 config = JSON.parse(File.read(config_path))
 config['packageClassList'] ||= []
-config['packageClassList'] |= ['ZagWidgetPlugin']
+config['packageClassList'] |= ['ZagWidgetPlugin', 'ZagPurchasesPlugin']
 File.write(config_path, JSON.pretty_generate(config) + "\n")
 project.save
 abort 'Widget plugin source not compiled' unless app.source_build_phase.files_references.include?(bridge_ref)
 abort 'Widget plugin not registered' unless JSON.parse(File.read(config_path)).fetch('packageClassList').include?('ZagWidgetPlugin')
+abort 'Purchases plugin source not compiled' unless app.source_build_phase.files_references.include?(purchases_ref)
+abort 'Purchases plugin not registered' unless JSON.parse(File.read(config_path)).fetch('packageClassList').include?('ZagPurchasesPlugin')
+puts '[ZagPurchases] Verified StoreKit plugin compile source and packageClassList registration.'
 puts '[ZagWidget] Verified Capacitor plugin compile source and packageClassList registration.'
 puts 'Widget extension, shared entitlements and plugin installed without storyboard replacement.'

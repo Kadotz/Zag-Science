@@ -71,3 +71,12 @@ The old v3 migration no longer copies values. Maxes it copied in September are l
 ## PB pop-up (28 Nov)
 - A PB is now a heavier weight than your max, OR more reps at your max weight (e.g. 180 kg x 3 when the best was 180 kg x 2). The reps PB updates "reps at max" and is saved to PB history and the cloud like a weight PB.
 - The Workout Complete pop-up shows a "NEW PB!" box under DAY STREAK and above the message and button, one line per exercise, from where it started the workout to the new best. PBs saved earlier in the workout by NEXT EXERCISE are included. Shows up to 5, then "+ N more". No box when there was no PB.
+
+## Zag Pro purchases (28 Nov) — release step 2
+- New `native-widget/ZagPurchasesPlugin.swift`: StoreKit 2 plugin (`ZagPurchases`): products (Apple prices, trial eligibility), purchase, restore (`AppStore.sync`), entitlement (verified, unrevoked, unexpired `com.zagscience.app.pro.monthly` / `com.zagscience.app.pro.lifetime`), manage subscriptions, and live `entitlementChanged` events from `Transaction.updates`. NOT compiled here (no Swift toolchain) — the first Codemagic build is the compile check.
+- `native-widget/install.rb`: copies and registers the plugin (compile source + packageClassList), with checks that abort the build if either is missing.
+- `codemagic.yaml`: the native bridge bundle also exposes `ZagPurchases` (both workflows; one line each).
+- `index.html`: the paywall shows Apple's prices, the free trial only to eligible users, Restore Purchases, renewal terms, Terms of Use (Apple standard EULA) and Privacy Policy links; buying/restoring unlocks Pro only from Apple's verified answer; Settings has a Zag Pro card (status, Restore, Manage subscription). The last Apple-verified answer is cached so paying users don't see Free flash up on launch; Apple's fresh answer always replaces it.
+- Developer Test Mode is unchanged (still TestFlight only).
+- TODO before submission: the Privacy Policy link points to https://kadotz.github.io/Zag-Science/privacy.html, which must exist.
+- Tests: `tests/e2e/purchases.e2e.cjs` (21 checks with a simulated StoreKit plugin).
