@@ -104,6 +104,19 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     ok(errors.length === 0, 'no script errors handling links', errors);
     await ctx.close();
   }
+  console.log('E. Release build');
+  {
+    const { ctx, page, errors } = await open({ fakeSupabase: true });
+    const r = await page.evaluate(() => { localStorage.setItem('zag_dev_pro_test_only', '1'); settings(); const panel = document.getElementById('zag-dev-pro-panel');
+      return { hidden: !panel || getComputedStyle(panel).display === 'none', sw: window.zagSetDevPro(true), pro: window.zagProEntitled === true || window.zagRequirePro() === true }; });
+    await page.evaluate(() => closeModal && closeModal());
+    ok(r.hidden && r.sw === false && !r.pro, 'no Developer Test Mode panel and no free Pro switch', r);
+    ok(await page.evaluate(() => { st.history = [{ day: 'Pull 1', date: 'x', sets: [{}] }, { day: 'Push 1', date: 'y', sets: [{}, {}] }]; historyPage(); const t = document.getElementById('screen').textContent; return /1 completed set(?!s)/.test(t) && /2 completed sets/.test(t); }), 'History says "1 completed set" and "2 completed sets"');
+    ok(await page.evaluate(() => zagNoEmail('dpzagni@gmail.com') === 'dpzagni' && zagNoEmail('Wee Jamie Lee') === 'Wee Jamie Lee' && zagNoEmail(' a.b@c.co.uk ') === 'a.b' && zagNoEmail(null) === ''), 'email addresses used as names show only the part before the @');
+    ok(/name:zagNoEmail\(m\.display_name\|\|m\.username\)/.test(html) && /name:zagNoEmail\(pr\.display_name\|\|pr\.username\)/.test(html), 'group lists use the email-hiding names');
+    ok(errors.length === 0, 'no script errors (release build)', errors);
+    await ctx.close();
+  }
   await browser.close(); server.close();
   console.log(`\n${pass} checks passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('HARNESS FAILURE', e); process.exit(2); });

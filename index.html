@@ -1032,6 +1032,7 @@ function displayToKg(v){if(v===''||v==null)return '';let n=Number(v);if(!Number.
 function weightText(v){return kgToDisplay(v)+' '+weightUnit()}
 function toggleWeightUnit(){st.units=weightUnit()==='kg'?'lb':'kg';save();settings()}
 function esc(s){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+function zagNoEmail(s){s=String(s??"").trim();return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)?s.split("@")[0]:s}
 function q(s){return String(s).replaceAll("\\","\\\\").replaceAll("'","\\'")}
 function sets(ex,week){
  zagRestoreManualPBs();
@@ -1749,7 +1750,7 @@ function maxRow(x){return `<div class=maxrow><span>${esc(x)}</span><label class=
 function toggleMaxSection(i){let el=document.getElementById("maxsec-"+i);if(!el)return;el.classList.toggle("collapsed");window.zagOpenMaxSections=window.zagOpenMaxSections||new Set();if(el.classList.contains("collapsed"))window.zagOpenMaxSections.delete(i);else window.zagOpenMaxSections.add(i);let b=el.querySelector(".maxToggle");if(b)b.textContent=el.classList.contains("collapsed")?"EXPAND":"COLLAPSE"}
 function maxes(){setActiveNav("maxes");let s=`<div class=title><h1>Max & History</h1><p>${esc(st.splitName)}</p></div>`;uniqueSections().forEach((sec,i)=>{s+=`<section id="maxsec-${i}" class="maxsection collapsed"><div class=maxSectionHead onclick="toggleMaxSection(${i})"><h2>${esc(sec.name)}</h2><button type=button class="btn maxToggle" onclick="event.stopPropagation();toggleMaxSection(${i})">EXPAND</button></div><div class=maxSectionBody>${sec.mains.map(maxRow).join("")}<div class=extraslabel>${esc(sec.name)} EXTRAS</div>${sec.extras.map(maxRow).join("")}</div></section>`});document.getElementById("screen").innerHTML=s;for(const i of (window.zagOpenMaxSections||[])){const el=document.getElementById("maxsec-"+i);if(el){el.classList.remove("collapsed");const b=el.querySelector(".maxToggle");if(b)b.textContent="COLLAPSE"}}}
 function showPR(ex){let hist=st.prHistory[ex]||[];modal(esc(ex),`<p><b>Current max:</b> ${weightText(st.max[ex]||0)} &nbsp; <b>Reps:</b> ${st.repsAtMax[ex]||"—"}</p>${hist.length?hist.map(x=>`<div class=pagecard>${esc(x.date)} — ${weightText(x.from)} → <b>${weightText(x.to)}</b> × ${x.reps}</div>`).join(""):"<p class=small>No recorded PR changes yet.</p>"}`)}
-function historyPage(){setActiveNav("history");document.getElementById("screen").innerHTML=`<div class=title><h1>Workout History</h1></div>${zagStrengthGraphHTML()}${st.history.length?st.history.map(h=>`<div class=pagecard><b>${esc(h.day)}</b><div class=note>${esc(h.date)}</div>${h.sets.length} completed sets</div>`).join(""):"<p>No workouts saved yet.</p>"}`}
+function historyPage(){setActiveNav("history");document.getElementById("screen").innerHTML=`<div class=title><h1>Workout History</h1></div>${zagStrengthGraphHTML()}${st.history.length?st.history.map(h=>`<div class=pagecard><b>${esc(h.day)}</b><div class=note>${esc(h.date)}</div>${h.sets.length} completed set${h.sets.length===1?"":"s"}</div>`).join(""):"<p>No workouts saved yet.</p>"}`}
 function groupMembers(){
   if(Array.isArray(window.zagRealGroupPeople) && window.zagRealGroupPeople.length) return window.zagRealGroupPeople;
   const meName=(st.profile?.username||st.username||"You");
@@ -4512,7 +4513,7 @@ if ('serviceWorker' in navigator) {
    try{
      const r=await zagSb.rpc("zag_group_members",{group_id_input:id});
      if(!r.error&&Array.isArray(r.data)){
-       return r.data.map(m=>({id:m.user_id,name:m.display_name||m.username||"Member",username:m.username||"",bw:Number(m.bodyweight_kg)||0,vals:zagCanonVals((m.pb_values&&typeof m.pb_values==="object")?m.pb_values:{}),role:m.role||((g?.owner_id===m.user_id)?"owner":"member"),streak:Number(m.streak)||0,prs:Number(m.pr_count)||0,trend:0}));
+       return r.data.map(m=>({id:m.user_id,name:zagNoEmail(m.display_name||m.username)||"Member",username:zagNoEmail(m.username||""),bw:Number(m.bodyweight_kg)||0,vals:zagCanonVals((m.pb_values&&typeof m.pb_values==="object")?m.pb_values:{}),role:m.role||((g?.owner_id===m.user_id)?"owner":"member"),streak:Number(m.streak)||0,prs:Number(m.pr_count)||0,trend:0}));
      }
    }catch(_){}
    let ms=[];try{const mr=await zagSb.from("group_members").select("user_id,role").eq("group_id",id);if(!mr.error)ms=mr.data||[]}catch(_){}
@@ -4520,7 +4521,7 @@ if ('serviceWorker' in navigator) {
    const ids=[...new Set(ms.map(x=>x.user_id).filter(Boolean))];if(!ids.length)return [];
    let profiles=[],pbs=[];try{const a=await zagSb.from("profiles").select("id,username,display_name,bodyweight_kg,streak").in("id",ids);if(!a.error)profiles=a.data||[]}catch(_){}
    try{const b=await zagSb.from("personal_bests").select("user_id,exercise_name,weight_kg,reps").in("user_id",ids);if(!b.error)pbs=b.data||[]}catch(_){}
-   return ms.map(m=>{const pr=profiles.find(x=>x.id===m.user_id)||{},mine=pbs.filter(x=>x.user_id===m.user_id),vals={};mine.forEach(x=>{const w=Number(x.weight_kg)||0;const name=zagCanon(x.exercise_name);if(w>(vals[name]||0))vals[name]=w});return {id:m.user_id,name:pr.display_name||pr.username||"Member",username:pr.username||"",bw:Number(pr.bodyweight_kg)||0,vals,role:m.role||"member",streak:Number(pr.streak)||0,prs:mine.length,trend:0}});
+   return ms.map(m=>{const pr=profiles.find(x=>x.id===m.user_id)||{},mine=pbs.filter(x=>x.user_id===m.user_id),vals={};mine.forEach(x=>{const w=Number(x.weight_kg)||0;const name=zagCanon(x.exercise_name);if(w>(vals[name]||0))vals[name]=w});return {id:m.user_id,name:zagNoEmail(pr.display_name||pr.username)||"Member",username:zagNoEmail(pr.username||""),bw:Number(pr.bodyweight_kg)||0,vals,role:m.role||"member",streak:Number(pr.streak)||0,prs:mine.length,trend:0}});
  }
  function totalOf(m){return Object.values(m.vals||{}).reduce((n,v)=>n+(Number(v)||0),0)}
  function zagOnlineEmblemHTML(g){
@@ -5324,7 +5325,7 @@ const overlay=document.getElementById('zagWorkoutGuide');overlay.addEventListene
 // This source is a TESTFLIGHT BUILD. The release packaging step MUST remove
 // the developer switch and replace the gate with a verified native entitlement.
 // Fail closed by default: a local flag is never a verified purchase.
-window.zagBuildChannel = 'testflight';
+window.zagBuildChannel = 'production';
 window.zagVerifiedProEntitled = false;
 window.zagProEntitled = window.zagBuildChannel === 'testflight' && localStorage.getItem('zag_dev_pro_test_only') === '1';
 window.zagApplyVerifiedEntitlement = function(result){

@@ -104,10 +104,10 @@ test('backup failure preserves local state and schedules retry',()=>{
   assert.match(src,/saved on this iPhone/);
   assert.doesNotMatch(src,/localStorage\.removeItem/);
 });
-test('Developer Test Mode is explicitly marked TestFlight-only (NOT a production security test)',()=>{
-  assert.match(html,/window\.zagBuildChannel = 'testflight'/);
-  assert.match(html,/zag_dev_pro_test_only/);
-  assert.match(html,/NEVER ship this file to the public App Store/);
+test('release build: Developer Test Mode is off, so Pro can only come from a verified purchase',()=>{
+  assert.match(html,/window\.zagBuildChannel = 'production';/);
+  assert.doesNotMatch(html,/window\.zagBuildChannel = 'testflight'/);
+  assert.match(html,/window\.zagSetDevPro = function\(enabled\)\{\n  if\(window\.zagBuildChannel !== 'testflight'\) return false;/);
 });
 test('more reps at the current maximum weight is also a PB', () => {
   const st = { max: { Deadlift: 180 }, repsAtMax: { Deadlift: 2 }, prHistory: {} };

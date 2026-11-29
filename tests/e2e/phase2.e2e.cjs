@@ -47,10 +47,12 @@ function oldInstall() {
     page.on('dialog', d => { dialogs.push(d.message().slice(0, 60)); d.accept().catch(() => {}); });
     await page.goto(url + 'tests/e2e/blank.html').catch(() => {}); await page.goto(url, { waitUntil: 'domcontentloaded' });
     await page.evaluate(([seed, extra]) => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('zagAccountGuideV2724', 'shown'); localStorage.setItem('zag_dev_pro_test_only', '1'); if (seed) { localStorage.setItem('zagScienceV2', JSON.stringify(seed)); localStorage.setItem('zagExerciseLibraryV3', '1'); localStorage.setItem('zagPush2SmithFlatV1', '1'); } for (const k in extra) localStorage.setItem(k, extra[k]); }, [seed, extra]);
-    await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(500);
+    await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(500); await pro(page);
     return { ctx, page, errors, dialogs };
   }
   const S = (page, fn, arg) => page.evaluate(fn, arg);
+  // Release builds have no Developer Test Mode: Pro comes from a verified Apple purchase (simulated).
+  const pro = page => page.evaluate(() => window.zagApplyVerifiedEntitlement({ verified: true, active: true }));
   const weeks = page => S(page, () => st.days.map(d => d[3].s.map(x => x.w)));
   const shownWeeks = page => S(page, () => [...document.querySelectorAll('#screen select.week')].map(x => +x.value));
   const names = page => S(page, () => [...document.querySelectorAll('#screen .exercise .name')].map(x => x.textContent));
@@ -88,7 +90,7 @@ function oldInstall() {
     await S(page, () => finish()); await page.waitForTimeout(200);
     same(await weeks(page), after, 'a second Finish with nothing logged does not advance again');
     ok(await S(page, () => st.history.length === 1), 'no duplicate workout');
-    await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(400);
+    await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(400); await pro(page);
     same(await weeks(page), after, 'weeks survive closing and reopening');
     // Week 8 wraps, manual selector, realign prompt (dialog auto-accepted = Yes)
     await S(page, () => { st.day = 4; workout(); const sel = document.querySelectorAll('#screen select.week')[2]; sel.value = '8'; sel.dispatchEvent(new Event('change')); });
@@ -139,7 +141,7 @@ function oldInstall() {
     same(await S(page, () => zagStrengthRecords().map(x => Object.keys(x.by).sort())), [['Cable Side Raise', 'Pin Machine Lat Pulldown Close Grip B'], ['Barbell Row', 'Deadlift'], ['Deadlift', 'Squats']], 'graph data is keyed by canonical names');
     await S(page, () => home()); // (reloading while on History hits a separate, older start-up bug that is logged for the logic audit)
     const snap = await S(page, () => localStorage.getItem('zagScienceV2'));
-    await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(400);
+    await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(400); await pro(page);
     ok(await S(page, () => window.zagLastDataMigration.names.changed === false && window.zagLastDataMigration.swaps === 0), 'second launch changes nothing');
     same(JSON.parse(await S(page, () => localStorage.getItem('zagScienceV2'))).history, JSON.parse(snap).history, 'history identical after relaunch');
     // finish Legs: draft recorded as Deadlift, PB logic intact, only Legs (day 4) advances
@@ -165,7 +167,7 @@ function oldInstall() {
     ok((await names(page))[2] === 'Dumbbell Incline Chest Press', 'swap survives tabs and viewing other days');
     await S(page, () => { editSplit(); renameDay(0, 'Pull 1'); closeModal(); });
     same(await S(page, () => JSON.stringify(st.days)), plan, 'an Edit Split action does not make the swap permanent'); same(await S(page, () => JSON.stringify(st.plannedDays)), plan, 'planned copy unchanged too');
-    await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(400); await S(page, () => { st.day = 5; workout(); });
+    await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(400); await pro(page); await S(page, () => { st.day = 5; workout(); });
     ok((await names(page))[2] === 'Dumbbell Incline Chest Press', 'swap survives an app restart mid-workout');
     await S(page, () => { toggleExerciseCard(2); document.querySelector('#exercise-2 .allSetsBtn').click(); }); await page.waitForTimeout(150);
     await S(page, () => finish()); await closePopup(page);
@@ -178,7 +180,7 @@ function oldInstall() {
     ok((await names(page))[0] === 'Bench Press Flat', 'second swap applied');
     await S(page, () => chooseExtraForMain(0)); ok(await S(page, () => /Back to planned: Dumbbell Flat Chest Press/.test(document.querySelector('#modalRoot .pick').textContent)), 'Replace dialog offers the planned exercise');
     await S(page, () => document.querySelector('#modalRoot .pick').click()); ok((await names(page))[0] === 'Dumbbell Flat Chest Press', 'restored by hand');
-    await S(page, () => { zagSetDevPro(false); st.day = 5; workout(); doSwap('Bench Press Flat', 0); });
+    await S(page, () => { window.zagApplyVerifiedEntitlement({ verified: true, active: false }); st.day = 5; workout(); doSwap('Bench Press Flat', 0); });
     ok(await S(page, () => zagEffectiveMains(5)[0] === 'Dumbbell Flat Chest Press'), 'free users cannot swap (paywall shown instead)');
     same(errors, [], 'no script errors during the swap run');
     await ctx.close(); }
