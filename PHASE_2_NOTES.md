@@ -90,3 +90,9 @@ The old v3 migration no longer copies values. Maxes it copied in September are l
 - Sign-in is by email address only. The username -> email lookup (`zag_login_email_for_username`) can no longer be called by the app or anyone else (`supabase/002_hide_login_emails.sql`). Password reset asks for an email address. Usernames still show in groups and leaderboards.
 - Applied to the live Supabase project on 28 Nov, together with `001_delete_my_account.sql`, and verified: deletion function exists, callable by signed-in users only; email lookup callable by neither signed-out nor signed-in users.
 - Tests: `tests/e2e/sign-in.e2e.cjs` (6 checks).
+
+## Privacy (29 Nov) — release step 5
+- `privacy.html`: the Privacy Policy page (UK GDPR). Contact address: K.ZagScience@gmail.com. Must be published where GitHub Pages serves it (currently a different branch from ios-development).
+- `PRIVACY_DATA_INVENTORY.md`: data inventory and the App Store Connect App Privacy answers.
+- `index.html`: Create Account needs a consent tick box (date and policy version saved with the account); Settings links to the Privacy Policy.
+- Tests: sign-in suite now 10 checks.
