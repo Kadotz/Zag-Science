@@ -117,6 +117,40 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     ok(errors.length === 0, 'no script errors (release build)', errors);
     await ctx.close();
   }
+  console.log('F. Leave Group');
+  {
+    const { ctx, page, errors } = await open({ fakeSupabase: true });
+    await page.evaluate(() => {
+      window.zagApplyVerifiedEntitlement({ verified: true, active: true });
+      window.__log = [];
+      window.__groups = [{ id: 'g1', name: "Zag's Group", owner_id: 'host1', invite_code: 'ABC123', my_role: 'member' }];
+      const chain = () => { const c = new Proxy(function () {}, { get: (t, k) => k === 'then' ? (res) => res({ data: null, error: null }) : () => c, apply: () => c }); return c; };
+      zagSession = { user: { id: 'me1', email: 'me@x.y', user_metadata: { username: 'me' } }, access_token: 't' };
+      zagSb = { auth: { getSession: async () => ({ data: { session: zagSession } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
+        from: () => chain(),
+        rpc: async (n, a) => { window.__log.push(n + (a ? ':' + JSON.stringify(a) : ''));
+          if (n === 'zag_my_groups') return { data: window.__groups, error: null };
+          if (n === 'zag_group_members') return { data: [{ user_id: 'host1', username: 'host', display_name: 'Host', role: 'owner', pb_values: {} }, { user_id: 'me1', username: 'me', display_name: 'Me', role: 'member', pb_values: {} }], error: null };
+          if (n === 'zag_group_config') return { data: null, error: null };
+          if (n === 'zag_leave_group') { window.__groups = window.__groups.filter(g => g.id !== a.target_group_id); return { data: 'left', error: null }; }
+          return { data: null, error: null }; } };
+    });
+    await page.evaluate(() => zagOpenOnlineGroup('g1')); await page.waitForTimeout(300);
+    await page.evaluate(() => zagEditOnlineGroup());
+    ok(await page.evaluate(() => /Only the group host can edit/.test(document.getElementById('modalRoot').textContent) && !!document.querySelector('#modalRoot [onclick="zagConfirmLeaveGroup()"]')), 'members see Leave Group under Edit Group');
+    await page.evaluate(() => zagConfirmLeaveGroup());
+    ok(await page.evaluate(() => /Leave Zag's Group\?/.test(document.getElementById('zagLeaveGroupConfirm').textContent) && /rejoin later/.test(document.getElementById('zagLeaveGroupConfirm').textContent) && !window.__log.some(x => x.startsWith('zag_leave_group'))), 'asks to confirm first; nothing happens yet');
+    await page.evaluate(() => zagLeaveOnlineGroup()); await page.waitForTimeout(400);
+    ok(await page.evaluate(() => window.__log.includes('zag_leave_group:{"target_group_id":"g1"}') && /You've left/.test(document.getElementById('modalRoot').textContent) && !/Zag's Group/.test(document.getElementById('screen').textContent)), 'leaving calls zag_leave_group and the group disappears', await page.evaluate(() => window.__log));
+    // host: sees Leave Group and Exile Group, and is told the group is handed over
+    await page.evaluate(() => { window.__groups = [{ id: 'g2', name: 'Host Group', owner_id: 'me1', invite_code: 'XYZ', my_role: 'owner' }]; closeModal(); });
+    await page.evaluate(() => zagOpenOnlineGroup('g2')); await page.waitForTimeout(300);
+    await page.evaluate(() => { zagEditOnlineGroup(); zagConfirmLeaveGroup(); });
+    ok(await page.evaluate(() => !!document.querySelector('#modalRoot [onclick="zagConfirmOnlineExile()"]') && /handed to the member who has been in it longest/.test(document.getElementById('zagLeaveGroupConfirm').textContent)), 'host sees Leave Group (hand-over explained) and Exile Group');
+    ok(errors.length === 0, 'no script errors (leave group)', errors);
+    ok(/create or replace function public\.zag_leave_group/.test(fs.readFileSync(path.join(root, 'supabase/003_leave_group.sql'), 'utf8')), 'server function file included');
+    await ctx.close();
+  }
   await browser.close(); server.close();
   console.log(`\n${pass} checks passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('HARNESS FAILURE', e); process.exit(2); });

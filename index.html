@@ -4711,7 +4711,7 @@ if ('serviceWorker' in navigator) {
  }
  window.zagEditOnlineGroup=function(){
    const roleGroup=window.zagRealCurrentGroup;if(!roleGroup)return;
-   if(roleGroup.myRole!=="owner"&&roleGroup.owner_id!==zagSession?.user?.id){modal("Host only",'<div class=note><b>Only the group host can edit this group.</b><br><br>You can still view the leaderboards and compete in the group.</div>');return;}
+   if(roleGroup.myRole!=="owner"&&roleGroup.owner_id!==zagSession?.user?.id){modal("Edit Group",'<div class=note><b>Only the group host can edit this group.</b><br><br>You can still view the leaderboards and compete in the group.</div><button class="pick exileGroupBtn" onclick=zagConfirmLeaveGroup()>Leave Group</button><div id="zagLeaveGroupConfirm"></div>');return;}
 
    const g=window.zagRealCurrentGroup;if(!g)return;
    const c=(st.onlineGroupConfigs||{})[g.id]||{combined:true,bodyweight:true,individual:true,ratioCombined:true,ratioIndividual:true,exercises:allGroupExerciseNames()};
@@ -4721,8 +4721,41 @@ if ('serviceWorker' in navigator) {
    <div class=groupModeGrid><div id=gCombinedBox class=groupSelectBox onclick="toggleGroupMode('combined')">Combined Weight</div><div id=gIndividualBox class=groupSelectBox onclick="toggleGroupMode('individual')">Individual Exercise</div></div>
    <div id=gRatioOuter class=bodyRatioBox onclick="toggleGroupMode('bodyweight')"><div class=bodyRatioTitle>Bodyweight Ratio</div><div class=ratioMiniGrid><div id=gRatioCombined class=ratioMini onclick="event.stopPropagation();toggleGroupMode('ratioCombined')">Combined Weight</div><div id=gRatioIndividual class=ratioMini onclick="event.stopPropagation();toggleGroupMode('ratioIndividual')">Individual Exercise</div></div></div>
    <div class=exerciseChooser><div class=exerciseChooserHead onclick="toggleExerciseChooser()"><span>Exercises <span id=gExerciseCount class=exerciseCount></span></span><span id=gExerciseArrow>⌄</span></div><div id=gExerciseList class="exerciseChooserList"></div></div>
-   <button class="pick createGroupAction zagHideWhilePicking" onclick=zagSaveOnlineGroupEdit()>Save Group</button><button class="pick exileGroupBtn zagHideWhilePicking" onclick=zagConfirmOnlineExile()>Exile Group</button><div id="zagOnlineExileConfirm"></div>`);
+   <button class="pick createGroupAction zagHideWhilePicking" onclick=zagSaveOnlineGroupEdit()>Save Group</button><button class="pick exileGroupBtn zagHideWhilePicking" onclick=zagConfirmLeaveGroup()>Leave Group</button><div id="zagLeaveGroupConfirm"></div><button class="pick exileGroupBtn zagHideWhilePicking" onclick=zagConfirmOnlineExile()>Exile Group</button><div id="zagOnlineExileConfirm"></div>`);
    renderGroupExercisePicker();syncGroupCreateUI();
+ }
+ window.zagConfirmLeaveGroup=function(){
+   const host=document.getElementById("zagLeaveGroupConfirm");if(!host)return;
+   if(host.innerHTML){host.innerHTML="";return}
+   const g=window.zagRealCurrentGroup;if(!g)return;
+   const isHost=g.myRole==="owner"||g.owner_id===zagSession?.user?.id;
+   const others=Math.max(0,(window.zagRealGroupPeople||[]).filter(m=>m.id!==zagSession?.user?.id).length);
+   const msg=!isHost?"You'll stop appearing on this group's leaderboards. You can rejoin later with an invite code."
+     :others?"You're the host. The group will be handed to the member who has been in it longest, and you'll stop appearing on its leaderboards."
+     :"You're the only member, so leaving deletes the group.";
+   host.innerHTML=`<div class="exileInlineConfirm"><b>Leave ${E(g.name)}?</b><div class="small">${msg}</div><div class="exileConfirmActions"><button type="button" class="btn" onclick="zagConfirmLeaveGroup()">Cancel</button><button type="button" class="exileConfirm zagLeaveConfirmBtn" onclick="zagLeaveOnlineGroup()">Leave Group</button></div></div>`;
+ }
+ window.zagLeaveOnlineGroup=async function(){
+   const g=window.zagRealCurrentGroup;if(!g)return;
+   const u=await ensureSession();if(!u)return alert("Your sign-in session has expired.");
+   const btn=document.querySelector(".zagLeaveConfirmBtn");if(btn){btn.disabled=true;btn.textContent="Leaving…"}
+   try{
+     const r=await zagSb.rpc("zag_leave_group",{target_group_id:g.id});
+     if(r.error){
+       // Older database without zag_leave_group: a member can still remove their own membership.
+       const isHost=g.myRole==="owner"||g.owner_id===u.id;
+       if(isHost||!/function|schema cache|not find/i.test(r.error.message||""))throw r.error;
+       const d=await zagSb.from("group_members").delete().eq("group_id",g.id).eq("user_id",u.id);
+       if(d.error)throw d.error;
+     }
+     st.onlineGroupConfigs=st.onlineGroupConfigs||{};delete st.onlineGroupConfigs[g.id];save();
+     cache=cache.filter(x=>x.id!==g.id);window.zagRealCurrentGroup=null;window.zagRealGroupPeople=[];
+     closeModal();await zagOnlineGroupsHome();
+     setTimeout(()=>modal("Left Group",`<div class=note>You've left <b>${E(g.name)}</b>.</div>`),60);
+   }catch(e){
+     if(btn){btn.disabled=false;btn.textContent="Leave Group"}
+     alert("Could not leave the group: "+(e.message||e));
+   }
  }
  window.zagConfirmOnlineExile=function(){
    const host=document.getElementById("zagOnlineExileConfirm");if(!host)return;
