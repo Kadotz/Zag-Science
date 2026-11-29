@@ -14,7 +14,7 @@ Prepared 29 November 2026 from the app code (ios-development) and a read-only re
 | Workout backups (full app data snapshot) | Supabase `workouts` | Cloud backup / restore | Only the user | 5 newest (+1 legacy) | Export Backup | Delete account |
 | Groups, memberships, group exercises | Supabase `groups`, `group_members`, `group_exercises` | Groups and leaderboards | Group members | Until deleted; hosted groups handed over on account deletion | Request | Leave/exile group; delete account |
 | APNs device token, group alert choices | Supabase `push_tokens` | Group PR notifications | Server only | Until account deletion or token invalid | Request | Delete account |
-| IP address, device/browser info | Supabase logs; jsDelivr CDN; GitHub Pages | Security, delivery | Providers | Provider log retention | n/a | n/a |
+| IP address, device/browser info | Supabase logs; GitHub Pages | Security, delivery | Providers | Provider log retention | n/a | n/a |
 | Purchases (Zag Pro) | Apple; checked on device via StoreKit | Unlock Pro | Apple | Apple's policy | Apple | Apple |
 
 No analytics, advertising, crash-reporting or tracking SDKs are used.

@@ -28,10 +28,14 @@ workflows:
           import { LocalNotifications } from '@capacitor/local-notifications';
           import { PushNotifications } from '@capacitor/push-notifications';
           import { registerPlugin } from '@capacitor/core';
+          import { createClient } from '@supabase/supabase-js';
           window.ZagNativePlugins = { LocalNotifications, PushNotifications, ZagWidget: registerPlugin('ZagWidget'), ZagPurchases: registerPlugin('ZagPurchases') };
+          // Supabase is bundled at the fixed version in package.json instead of downloaded at launch.
+          window.supabase = window.supabase || { createClient };
           EOF
           npx esbuild zag-native-entry.js --bundle --platform=browser --format=iife --target=es2020 --outfile=www/zag-native-bridge.js
           test -s www/zag-native-bridge.js
+          grep -q "supabase" www/zag-native-bridge.js
 
       - name: Generate iOS project
         script: |
@@ -101,10 +105,14 @@ workflows:
           import { LocalNotifications } from '@capacitor/local-notifications';
           import { PushNotifications } from '@capacitor/push-notifications';
           import { registerPlugin } from '@capacitor/core';
+          import { createClient } from '@supabase/supabase-js';
           window.ZagNativePlugins = { LocalNotifications, PushNotifications, ZagWidget: registerPlugin('ZagWidget'), ZagPurchases: registerPlugin('ZagPurchases') };
+          // Supabase is bundled at the fixed version in package.json instead of downloaded at launch.
+          window.supabase = window.supabase || { createClient };
           EOF
           npx esbuild zag-native-entry.js --bundle --platform=browser --format=iife --target=es2020 --outfile=www/zag-native-bridge.js
           test -s www/zag-native-bridge.js
+          grep -q "supabase" www/zag-native-bridge.js
 
       - name: Generate iOS project
         script: |

@@ -2176,8 +2176,8 @@ processStreakCalendar();save();
 // A fresh app load always starts on Home. Per-page scroll memory is still used during navigation.
 document.querySelectorAll(".nav button").forEach(b=>b.classList.remove("active"));
 let zagResumePage="";try{zagResumePage=sessionStorage.getItem("zagActivePage")||""}catch(_){}
-const zagRoutes={home:home,workout:workout,maxes:maxes,groups:()=>groupsPage(),history:historyPage,settings:settings};
-if(zagResumePage&&zagResumePage!=="home"&&zagRoutes[zagResumePage])zagRoutes[zagResumePage]();else home();
+const zagRoutes={home:()=>home(),workout:()=>workout(),maxes:()=>maxes(),groups:()=>groupsPage(),history:()=>historyPage(),settings:()=>settings()};
+if(zagResumePage&&zagResumePage!=="home"&&zagRoutes[zagResumePage]){const zagResume=()=>{try{zagRoutes[zagResumePage]()}catch(e){console.warn("Resume page failed",e);home()}};if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",zagResume,{once:true});else zagResume()}else home();
 zagHandleNotificationAction();setTimeout(()=>zagRescheduleNative().catch(console.warn),2200);setTimeout(()=>{try{maybeBrowserStreakReminder()}catch(e){}},1200);setTimeout(zagCheckBodyweightReminder,1800);
 // v23: backgrounding/resuming keeps the user on the current page.
 let zagHiddenAt=0;
@@ -4021,7 +4021,7 @@ window.zagSelectGroupEmblem=function(id){
 </script>
 
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>if(!(window.supabase&&window.supabase.createClient))document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"><\/script>')</script>
 <style id="zag-account-v10">
 .zagAuthTabs{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:8px 0 14px}.zagAuthTabs button.active{border-color:#a855f7;box-shadow:0 0 16px rgba(168,85,247,.32)}
 .zagAuthField{display:block;margin:9px 0}.zagAuthField span{display:block;font-size:11px;opacity:.72;margin-bottom:5px}.zagAuthField input{width:100%;box-sizing:border-box;background:#09090e;color:#fff;border:1px solid #35313d;border-radius:9px;padding:11px;font:inherit}
@@ -4762,10 +4762,10 @@ if ('serviceWorker' in navigator) {
        if(view==="bodyweight"){
          let modes=[];if(cfg.ratioCombined)modes.push(["combined","Combined Weight"]);if(cfg.ratioIndividual)modes.push(["individual","Individual Exercise"]);if(!modes.length)modes=[["combined","Combined Weight"],["individual","Individual Exercise"]];
          if(!modes.some(x=>x[0]===bodyMode))bodyMode=modes[0][0];
-         const subtabs=`<div class=exerciseTabStrip>${modes.map(x=>`<button class="exerciseTab ${bodyMode===x[0]?"sel":""}" onclick="zagRenderRealGroup('bodyweight','${E(ex||allowed[0]||"")}','${x[0]}')">${x[1]}</button>`).join("")}</div>`;
-         if(bodyMode==="individual"){let chosen=ex||allowed[0]||"";let strip=`<div class=exerciseTabStrip>${allowed.map(x=>`<button class="exerciseTab ${x===chosen?"sel":""}" onclick="zagRenderRealGroup('bodyweight','${E(x)}','individual')">${E(x)}</button>`).join("")}</div>`;let score=m=>m.bw?(Number(m.vals?.[chosen])||0)/m.bw:0;body=subtabs+strip+podium(people,score,x=>x.toFixed(2)+"×")+memberTable(chosen+" Bodyweight Ratio",people,score,x=>x.toFixed(2)+"×")}
+         const subtabs=`<div class=exerciseTabStrip>${modes.map(x=>`<button class="exerciseTab ${bodyMode===x[0]?"sel":""}" onclick="zagRenderRealGroup('bodyweight','${E(q(ex||allowed[0]||""))}','${x[0]}')">${x[1]}</button>`).join("")}</div>`;
+         if(bodyMode==="individual"){let chosen=ex||allowed[0]||"";let strip=`<div class=exerciseTabStrip>${allowed.map(x=>`<button class="exerciseTab ${x===chosen?"sel":""}" onclick="zagRenderRealGroup('bodyweight','${E(q(x))}','individual')">${E(x)}</button>`).join("")}</div>`;let score=m=>m.bw?(Number(m.vals?.[chosen])||0)/m.bw:0;body=subtabs+strip+podium(people,score,x=>x.toFixed(2)+"×")+memberTable(chosen+" Bodyweight Ratio",people,score,x=>x.toFixed(2)+"×")}
          else{let score=m=>m.bw?allowed.reduce((n,x)=>n+(Number(m.vals?.[x])||0),0)/m.bw:0;body=subtabs+podium(people,score,x=>x.toFixed(2)+"×")+memberTable("Combined Bodyweight Ratio",people,score,x=>x.toFixed(2)+"×")}
-       }else if(view==="exercises"){let chosen=ex||allowed[0]||"";let strip=`<div class=exerciseTabStrip>${allowed.map(x=>`<button class="exerciseTab ${x===chosen?"sel":""}" onclick="zagRenderRealGroup('exercises','${E(x)}')">${E(x)}</button>`).join("")}</div>`;let score=m=>Number(m.vals?.[chosen])||0;body=strip+podium(people,score,weightText)+memberTable(chosen||"Exercise",people,score,weightText)}
+       }else if(view==="exercises"){let chosen=ex||allowed[0]||"";let strip=`<div class=exerciseTabStrip>${allowed.map(x=>`<button class="exerciseTab ${x===chosen?"sel":""}" onclick="zagRenderRealGroup('exercises','${E(q(x))}')">${E(x)}</button>`).join("")}</div>`;let score=m=>Number(m.vals?.[chosen])||0;body=strip+podium(people,score,weightText)+memberTable(chosen||"Exercise",people,score,weightText)}
        else {let score=m=>allowed.reduce((n,x)=>n+(Number(m.vals?.[x])||0),0);body=podium(people,score,weightText)+memberTable("Combined Weight Leaderboard",people,score,weightText)}
        h.innerHTML=`<div class=title><h1>Groups</h1><p>FRIENDLY COMPETITION - TRAIN HARDER TOGETHER</p></div>
        <div class="pagecard groupHero">${zagOnlineEmblemHTML(g)}<div class=grow><div class=groupTitle>${E(g.name)}</div><div class=small>${people.length} Member${people.length===1?"":"s"} · Train harder together</div></div><button class=btn onclick="zagInviteRealGroup()">Invite</button><button class=btn onclick="zagEditOnlineGroup()">Edit Group</button></div>
@@ -4777,7 +4777,7 @@ if ('serviceWorker' in navigator) {
      };
      window.zagInviteRealGroup=function(){
        const c=(g.invite_code||"").trim().toUpperCase();
-       modal("Invite",`<div class=small>Group code</div><div class=zagOnlineCode>${E(c)}</div><p class=small>Give this code to the person you want to invite. They can enter it under <b>Join Group</b>.</p><button id=zagCopyInviteCode class=pick onclick="zagCopyInviteCode('${E(c)}')">Copy Code</button>`)
+       modal("Invite",`<div class=small>Group code</div><div class=zagOnlineCode>${E(c)}</div><p class=small>Give this code to the person you want to invite. They can enter it under <b>Join Group</b>.</p><button id=zagCopyInviteCode class=pick onclick="zagCopyInviteCode('${E(q(c))}')">Copy Code</button>`)
      }
      zagRenderRealGroup("total");
    }catch(e){h.innerHTML=`<div class=title><h1>${E(g.name)}</h1></div><div class=pagecard><h2>Group couldn't load</h2><div class=small>${E(e.message||e)}</div></div><button class=pick onclick=zagOnlineGroupsHome()>Back to Groups</button>`}

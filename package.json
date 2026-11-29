@@ -23,7 +23,8 @@
     "@capacitor/core": "^8.5.3",
     "@capacitor/ios": "^8.5.3",
     "@capacitor/local-notifications": "^8.0.0",
-    "@capacitor/push-notifications": "^8.0.0"
+    "@capacitor/push-notifications": "^8.0.0",
+    "@supabase/supabase-js": "2.49.4"
   },
   "devDependencies": {
     "esbuild": "^0.25.0"
