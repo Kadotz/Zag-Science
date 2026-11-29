@@ -63,7 +63,7 @@ widget.build_configurations.each do |cfg|
     'GENERATE_INFOPLIST_FILE' => 'NO',
     'SWIFT_VERSION' => '5.0',
     'IPHONEOS_DEPLOYMENT_TARGET' => '17.0',
-    'TARGETED_DEVICE_FAMILY' => '1,2',
+    'TARGETED_DEVICE_FAMILY' => '1',
     'CODE_SIGN_ENTITLEMENTS' => 'ZagStrengthWidget/ZagStrengthWidget.entitlements',
     'SKIP_INSTALL' => 'YES',
     # Keep extension's build product outside App.app/PlugIns. The embed phase
@@ -76,6 +76,8 @@ widget.build_configurations.each do |cfg|
 end
 app.build_configurations.each do |cfg|
   cfg.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'App/App.entitlements'
+  # iPhone-only app (no iPad-specific build or iPad screenshots). iPad users can still run the iPhone version.
+  cfg.build_settings['TARGETED_DEVICE_FAMILY'] = '1'
 end
 # Only one embed phase and one product reference may install the extension.
 app.copy_files_build_phases.each do |phase|
@@ -157,6 +159,8 @@ else
   delegate_files.each { |f| puts "----- #{f}"; puts File.read(f) }
 end
 puts '[ZagLinks] zagscience:// URL scheme registered and App plugin verified.'
+abort 'App target is not iPhone-only' unless app.build_configurations.all? { |c| c.build_settings['TARGETED_DEVICE_FAMILY'] == '1' }
+puts '[ZagDevices] App and widget set to iPhone only.'
 puts '[ZagPurchases] Verified StoreKit plugin compile source and packageClassList registration.'
 puts '[ZagWidget] Verified Capacitor plugin compile source and packageClassList registration.'
 puts 'Widget extension, shared entitlements and plugin installed without storyboard replacement.'
