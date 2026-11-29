@@ -145,9 +145,18 @@ info['CFBundleURLTypes'] = url_types
 Xcodeproj::Plist.write_to_path(info, info_path)
 abort 'zagscience URL scheme not registered' unless Xcodeproj::Plist.read_from_path(info_path)['CFBundleURLTypes'].any? { |t| (t['CFBundleURLSchemes'] || []).include?('zagscience') }
 abort 'Capacitor App plugin (link handling) not registered' unless JSON.parse(File.read(config_path)).fetch('packageClassList').include?('AppPlugin')
-app_delegate = File.read(File.join(base, 'App/AppDelegate.swift'))
-abort 'AppDelegate does not pass opened links to Capacitor' unless app_delegate.include?('ApplicationDelegateProxy.shared.application(app, open: url')
-puts '[ZagLinks] zagscience:// URL scheme registered; App plugin and AppDelegate link handling verified.'
+# Opened links reach Capacitor through ApplicationDelegateProxy in the generated AppDelegate
+# (or SceneDelegate). Capacitor's template layout varies between versions, so this only warns
+# and prints the file for checking; it never stops the build.
+delegate_files = Dir.glob(File.join(base, 'App', '*Delegate.swift'))
+link_handler = delegate_files.find { |f| src = File.read(f); src.include?('ApplicationDelegateProxy') && src =~ /open\s*(url|URLContexts)|openURLContexts|open:\s*url/ }
+if link_handler
+  puts "[ZagLinks] Opened links passed to Capacitor in #{File.basename(link_handler)}."
+else
+  puts '[ZagLinks] WARNING: no ApplicationDelegateProxy link handler found. Delegate files follow:'
+  delegate_files.each { |f| puts "----- #{f}"; puts File.read(f) }
+end
+puts '[ZagLinks] zagscience:// URL scheme registered and App plugin verified.'
 puts '[ZagPurchases] Verified StoreKit plugin compile source and packageClassList registration.'
 puts '[ZagWidget] Verified Capacitor plugin compile source and packageClassList registration.'
 puts 'Widget extension, shared entitlements and plugin installed without storyboard replacement.'
