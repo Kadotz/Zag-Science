@@ -134,6 +134,20 @@ abort 'Widget plugin source not compiled' unless app.source_build_phase.files_re
 abort 'Widget plugin not registered' unless JSON.parse(File.read(config_path)).fetch('packageClassList').include?('ZagWidgetPlugin')
 abort 'Purchases plugin source not compiled' unless app.source_build_phase.files_references.include?(purchases_ref)
 abort 'Purchases plugin not registered' unless JSON.parse(File.read(config_path)).fetch('packageClassList').include?('ZagPurchasesPlugin')
+# Account email links (password reset, email confirmation) hand over to the app through
+# zagscience://auth-callback. Register that URL scheme on the App target.
+info_path = File.join(base, 'App/Info.plist')
+abort "Missing app Info.plist: #{info_path}" unless File.exist?(info_path)
+info = Xcodeproj::Plist.read_from_path(info_path)
+url_types = (info['CFBundleURLTypes'] || []).reject { |t| (t['CFBundleURLSchemes'] || []).include?('zagscience') }
+url_types << { 'CFBundleURLName' => 'com.zagscience.app.auth', 'CFBundleURLSchemes' => ['zagscience'] }
+info['CFBundleURLTypes'] = url_types
+Xcodeproj::Plist.write_to_path(info, info_path)
+abort 'zagscience URL scheme not registered' unless Xcodeproj::Plist.read_from_path(info_path)['CFBundleURLTypes'].any? { |t| (t['CFBundleURLSchemes'] || []).include?('zagscience') }
+abort 'Capacitor App plugin (link handling) not registered' unless JSON.parse(File.read(config_path)).fetch('packageClassList').include?('AppPlugin')
+app_delegate = File.read(File.join(base, 'App/AppDelegate.swift'))
+abort 'AppDelegate does not pass opened links to Capacitor' unless app_delegate.include?('ApplicationDelegateProxy.shared.application(app, open: url')
+puts '[ZagLinks] zagscience:// URL scheme registered; App plugin and AppDelegate link handling verified.'
 puts '[ZagPurchases] Verified StoreKit plugin compile source and packageClassList registration.'
 puts '[ZagWidget] Verified Capacitor plugin compile source and packageClassList registration.'
 puts 'Widget extension, shared entitlements and plugin installed without storyboard replacement.'

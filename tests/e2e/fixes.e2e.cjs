@@ -62,6 +62,48 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   ok(!/supabase-js@2"/.test(html), 'no "latest version 2" Supabase link left');
   const cm = fs.readFileSync(path.join(root, 'codemagic.yaml'), 'utf8'), pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   ok((cm.match(/import \{ createClient \} from '@supabase\/supabase-js'/g) || []).length === 2 && pkg.dependencies['@supabase/supabase-js'] === '2.49.4', 'iOS builds bundle the version fixed in package.json');
+  console.log('D. Account email links open in the app');
+  {
+    const { ctx, page, errors } = await open({ fakeSupabase: true });
+    const jwt = sub => 'h.' + Buffer.from(JSON.stringify({ sub })).toString('base64url') + '.s';
+    const setup = async (cur) => page.evaluate(([cur]) => {
+      window.__log = []; zagLastAuthLink = '';
+      zagSb = { auth: {
+        getSession: async () => ({ data: { session: cur ? { user: { id: cur } } : null } }),
+        setSession: async (t) => { window.__log.push('set:' + t.refresh_token); return t.refresh_token === 'bad' ? { data: {}, error: { message: 'Invalid Refresh Token' } } : { data: { session: { user: { id: 'u1' }, access_token: t.access_token } }, error: null }; },
+        updateUser: async (o) => { window.__log.push('pw:' + o.password); return { error: o.password === 'same12' ? { message: 'New password should be different from the old password.' } : null }; },
+        onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
+        from: () => { throw new Error('offline'); }, rpc: async () => ({}) };
+    }, [cur]);
+    const link = (q) => page.evaluate(u => zagHandleAuthLink(u), 'zagscience://auth-callback#' + q);
+    const modalText = () => page.evaluate(() => document.getElementById('modalRoot').textContent);
+    await setup(null);
+    ok(await page.evaluate(() => zagHandleAuthLink('https://example.com/#access_token=x')) === false, 'other links are ignored');
+    await link(`access_token=${jwt('u1')}&refresh_token=R1&type=signup`);
+    ok(/Email Confirmed/.test(await modalText()) && await page.evaluate(() => JSON.stringify(window.__log) === '["set:R1"]'), 'confirm-email link signs you in and says so', await page.evaluate(() => window.__log));
+    await setup(null);
+    await link(`access_token=${jwt('u1')}&refresh_token=R2&type=recovery`);
+    ok(/Choose a New Password/.test(await modalText()), 'reset link opens the new-password form in the app');
+    const save = async (a, b) => { await page.evaluate(([a, b]) => { document.getElementById('zagNewPw1').value = a; document.getElementById('zagNewPw2').value = b; return zagSaveNewPassword(); }, [a, b]); return page.evaluate(() => (document.getElementById('zagNewPwMsg') || {}).textContent || document.getElementById('modalRoot').textContent); };
+    ok(/at least 6/.test(await save('abc', 'abc')), 'too-short password refused');
+    ok(/do not match/.test(await save('abcdef', 'abcdeg')), 'mismatched passwords refused');
+    ok(/different from your old/.test(await save('same12', 'same12')), 'server message shown plainly');
+    ok(/Password Updated/.test(await save('newpass1', 'newpass1')) && await page.evaluate(() => window.__log.includes('pw:newpass1')), 'new password saved in the app');
+    await setup('someone-else');
+    await link(`access_token=${jwt('u1')}&refresh_token=R3&type=recovery`);
+    ok(/Different Account/.test(await modalText()) && await page.evaluate(() => window.__log.length === 0), 'a link for another account does not switch accounts');
+    await setup(null);
+    await link('error=access_denied&error_code=otp_expired&error_description=expired');
+    ok(/Link Expired/.test(await modalText()), 'expired link explained');
+    await setup(null);
+    await link(`access_token=${jwt('u1')}&refresh_token=bad&type=signup`);
+    ok(/Link Expired/.test(await modalText()), 'a used-up link is explained, not crashed on');
+    ok(!/prompt\('Enter your new Zag Science password/.test(html), 'old pop-up password box removed');
+    const rb = fs.readFileSync(path.join(root, 'native-widget/install.rb'), 'utf8');
+    ok(/CFBundleURLSchemes' => \['zagscience'\]/.test(rb) && /AppPlugin/.test(rb) && (cm.match(/import \{ App \} from '@capacitor\/app'/g) || []).length === 2 && pkg.dependencies['@capacitor/app'], 'iOS build registers zagscience:// and the App plugin');
+    ok(errors.length === 0, 'no script errors handling links', errors);
+    await ctx.close();
+  }
   await browser.close(); server.close();
   console.log(`\n${pass} checks passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('HARNESS FAILURE', e); process.exit(2); });

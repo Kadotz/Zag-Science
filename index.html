@@ -4382,7 +4382,49 @@ window.addEventListener('online',()=>{
  zagUploadCloudState().catch(e=>console.warn('Training cloud backup reconnect failed',e));
 });
 
-(async()=>{if(!zagSb)return;const {data}=await zagSb.auth.getSession();zagSession=data.session||null;zagRefreshAccountStatus();if(zagSession){setTimeout(()=>zagStartPushNotifications(false),500);zagInitStateSync().then(()=>zagInitPBSync());}zagSb.auth.onAuthStateChange((event,session)=>{zagSession=session||null;setTimeout(zagRefreshAccountStatus,0);if(session)setTimeout(()=>{zagStartPushNotifications(false).then(zagSavePushToken)},500);if(session){setTimeout(()=>zagInitStateSync().then(()=>zagInitPBSync()),150);setTimeout(zagSyncBodyweightProfile,300);}if(event==='PASSWORD_RECOVERY')setTimeout(()=>{const pw=prompt('Enter your new Zag Science password:');if(pw&&pw.length>=6)zagSb.auth.updateUser({password:pw}).then(({error})=>alert(error?error.message:'Password updated.'))},200)})})();
+(async()=>{if(!zagSb)return;const {data}=await zagSb.auth.getSession();zagSession=data.session||null;zagRefreshAccountStatus();if(zagSession){setTimeout(()=>zagStartPushNotifications(false),500);zagInitStateSync().then(()=>zagInitPBSync());}zagSb.auth.onAuthStateChange((event,session)=>{zagSession=session||null;setTimeout(zagRefreshAccountStatus,0);if(session)setTimeout(()=>{zagStartPushNotifications(false).then(zagSavePushToken)},500);if(session){setTimeout(()=>zagInitStateSync().then(()=>zagInitPBSync()),150);setTimeout(zagSyncBodyweightProfile,300);}if(event==='PASSWORD_RECOVERY')setTimeout(zagNewPasswordForm,200)})})();
+// Account email links (password reset, email confirmation). The website hands these over to the
+// app as zagscience://auth-callback#access_token=…&refresh_token=…&type=…, and the app finishes
+// the job here: confirming the email signs you in; a reset link opens a new-password form.
+function zagNewPasswordForm(){
+ modal("Choose a New Password",`<p class=small>Enter a new password for your Zag Science account.</p><input id=zagNewPw1 type=password autocomplete=new-password placeholder="New password" class=cell style="width:100%;font-size:16px;padding:10px;margin-bottom:8px"><input id=zagNewPw2 type=password autocomplete=new-password placeholder="Type it again" class=cell style="width:100%;font-size:16px;padding:10px"><button class=pick onclick="zagSaveNewPassword()">Save New Password</button><div id=zagNewPwMsg class=note></div>`);
+ setTimeout(()=>document.getElementById('zagNewPw1')?.focus(),80);
+}
+async function zagSaveNewPassword(){
+ const a=document.getElementById('zagNewPw1')?.value||'',b=document.getElementById('zagNewPw2')?.value||'',m=document.getElementById('zagNewPwMsg');
+ const say=(t,bad)=>{if(m){m.textContent=t;m.style.color=bad?'#ff7b9b':'#c99cff'}};
+ if(a.length<6)return say('Use at least 6 characters.',true);
+ if(a!==b)return say('The two passwords do not match.',true);
+ if(!zagSb)return say('Cloud connection could not load. Check your internet connection.',true);
+ say('Saving…');
+ let error=null;try{({error}=await zagSb.auth.updateUser({password:a}))}catch(e){error=e}
+ if(error)return say(/different/i.test(error.message||'')?'Choose a password different from your old one.':/session|jwt|expired|auth/i.test(error.message||'')?'This reset link has expired. Ask for a new email from the sign-in screen.':(error.message||'Could not save the password.'),true);
+ modal('Password Updated','<p class=small>Your new password is saved and you are signed in.</p><button class=pick onclick=closeModal()>Done</button>');
+}
+function zagJwtSub(t){try{return JSON.parse(atob(String(t).split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub||''}catch(_){return ''}}
+let zagLastAuthLink='';
+async function zagHandleAuthLink(url){
+ if(!url||!/^zagscience:\/\/auth-callback/i.test(url)||url===zagLastAuthLink)return false;
+ zagLastAuthLink=url;
+ const p=new URLSearchParams((url.split('#')[1]||url.split('?')[1]||''));
+ const expired=()=>modal('Link Expired','<p class=small>Email links only work once and for a limited time. Open Account and ask for a new email.</p><button class=pick onclick=closeModal()>OK</button>');
+ if(p.get('error')||p.get('error_code')){expired();return true}
+ const at=p.get('access_token'),rt=p.get('refresh_token'),type=p.get('type')||'';
+ if(!at||!rt||!zagSb){modal('Link Not Recognised','<p class=small>Open Account and try again, or ask for a new email.</p><button class=pick onclick=closeModal()>OK</button>');return true}
+ let cur=null;try{cur=(await zagSb.auth.getSession()).data.session}catch(_){}
+ if(cur?.user&&cur.user.id!==zagJwtSub(at)){modal('Different Account','<p class=small>This link is for another Zag Science account. Sign out under Settings → Account, then tap the link in the email again.</p><button class=pick onclick=closeModal()>OK</button>');return true}
+ if(!cur?.user){let r=null;try{r=await zagSb.auth.setSession({access_token:at,refresh_token:rt})}catch(e){r={error:e}}if(r?.error||!r?.data?.session){expired();return true}zagSession=r.data.session}
+ if(typeof zagCloseAccount==='function')zagCloseAccount();
+ if(type==='recovery')zagNewPasswordForm();
+ else modal(type==='email_change'?'Email Updated':'Email Confirmed','<p class=small>Your Zag Science account is ready and you are signed in.</p><button class=pick onclick=closeModal()>Done</button>');
+ setTimeout(()=>{try{zagRefreshAccountStatus()}catch(_){}},0);
+ return true;
+}
+(function(){const A=window.ZagNativePlugins&&window.ZagNativePlugins.App;if(!A)return;
+ try{A.addListener('appUrlOpen',e=>{zagHandleAuthLink(e&&e.url).catch(console.warn)})}catch(e){console.warn('Zag link listener failed',e)}
+ try{A.getLaunchUrl&&A.getLaunchUrl().then(r=>{if(r&&r.url)return zagHandleAuthLink(r.url)}).catch(()=>{})}catch(_){}
+})();
+
 </script>
 
 <script>
