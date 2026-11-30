@@ -7,6 +7,7 @@ Prepared 29 November 2026 from the app code (ios-development) and a read-only re
 | Data | Where stored | Why | Who can access | Retention | Export | Deletion |
 |---|---|---|---|---|---|---|
 | Workouts, sets, maxes, PBs, splits, bodyweight log, streak, settings | iPhone (app storage) | Core app, offline use | Only the user | Until deleted by the user or app removal | Export Backup | Delete account erases it; or delete the app |
+| Latest bodyweight read from Apple Health (only if turned on; read only) | iPhone, then as bodyweight above | Keep bodyweight current | As bodyweight | As bodyweight | As bodyweight | Turn off in app or Health settings |
 | Strength progress, streak, Pro flag | iPhone App Group (widget) | Home-screen widget | Only the user | Overwritten on each sync | n/a | Delete the app |
 | Email, hashed password, username, display name, consent date | Supabase Auth + `profiles` | Account, sign-in | User; developer (dashboard) | Until account deletion | Email request | Delete account |
 | Bodyweight (latest), streak | Supabase `profiles` | Leaderboards | All signed-in users | Until account deletion | Export Backup / request | Delete account |

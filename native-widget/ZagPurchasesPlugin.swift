@@ -16,7 +16,8 @@ public class ZagPurchasesPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "purchase", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "restore", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "entitlement", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "manageSubscriptions", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "manageSubscriptions", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestReview", returnType: CAPPluginReturnPromise)
     ]
 
     private let monthlyId = "com.zagscience.app.pro.monthly"
@@ -176,6 +177,21 @@ public class ZagPurchasesPlugin: CAPPlugin, CAPBridgedPlugin {
             } catch {
                 call.reject("Could not open subscription settings: \(error.localizedDescription)")
             }
+        }
+    }
+
+    // Apple's "Enjoying Zag Science?" rating prompt. Apple decides whether it actually appears
+    // (at most three times a year per person), so this always resolves.
+    @objc func requestReview(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            if let scene = self.bridge?.viewController?.view.window?.windowScene {
+                if #available(iOS 16.0, *) {
+                    AppStore.requestReview(in: scene)
+                } else {
+                    SKStoreReviewController.requestReview(in: scene)
+                }
+            }
+            call.resolve()
         }
     }
 }

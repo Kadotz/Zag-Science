@@ -33,6 +33,10 @@ app.source_build_phase.add_file_reference(bridge_ref)
 FileUtils.cp('native-widget/ZagPurchasesPlugin.swift', File.join(base,'App/ZagPurchasesPlugin.swift'))
 purchases_ref = app_group_ref.new_file('ZagPurchasesPlugin.swift')
 app.source_build_phase.add_file_reference(purchases_ref)
+# Apple Health (read bodyweight only), registered the same way.
+FileUtils.cp('native-widget/ZagHealthPlugin.swift', File.join(base,'App/ZagHealthPlugin.swift'))
+health_ref = app_group_ref.new_file('ZagHealthPlugin.swift')
+app.source_build_phase.add_file_reference(health_ref)
 widget_group = project.main_group.find_subpath('ZagStrengthWidget', true)
 widget_file = widget_group.new_file('ZagStrengthWidget/ZagStrengthWidget.swift')
 widget = project.new_target(:app_extension, 'ZagStrengthWidget', :ios, '17.0')
@@ -78,7 +82,10 @@ app.build_configurations.each do |cfg|
   cfg.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'App/App.entitlements'
   # iPhone-only app (no iPad-specific build or iPad screenshots). iPad users can still run the iPhone version.
   cfg.build_settings['TARGETED_DEVICE_FAMILY'] = '1'
+  # Version shown on the App Store. The widget uses the same value.
+  cfg.build_settings['MARKETING_VERSION'] = '1.1'
 end
+widget.build_configurations.each { |cfg| cfg.build_settings['MARKETING_VERSION'] = '1.1' }
 # Only one embed phase and one product reference may install the extension.
 app.copy_files_build_phases.each do |phase|
   phase.files.each do |file|
@@ -120,7 +127,7 @@ File.write(File.join(widget_dir,'ZagStrengthWidget.entitlements'), <<~PLIST)
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>com.apple.security.application-groups</key><array><string>#{app_group}</string></array></dict></plist>
 PLIST
 File.write(File.join(base,'App/App.entitlements'), <<~PLIST)
-<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>aps-environment</key><string>production</string><key>com.apple.security.application-groups</key><array><string>#{app_group}</string></array></dict></plist>
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>aps-environment</key><string>production</string><key>com.apple.security.application-groups</key><array><string>#{app_group}</string></array><key>com.apple.developer.healthkit</key><true/><key>com.apple.developer.healthkit.access</key><array/></dict></plist>
 PLIST
 # Capacitor 8 automatically registers plugin classes named in packageClassList.
 # This avoids overriding the stock CAPBridgeViewController.
@@ -129,7 +136,7 @@ abort "Missing Capacitor configuration: #{config_path}" unless File.exist?(confi
 require 'json'
 config = JSON.parse(File.read(config_path))
 config['packageClassList'] ||= []
-config['packageClassList'] |= ['ZagWidgetPlugin', 'ZagPurchasesPlugin']
+config['packageClassList'] |= ['ZagWidgetPlugin', 'ZagPurchasesPlugin', 'ZagHealthPlugin']
 File.write(config_path, JSON.pretty_generate(config) + "\n")
 project.save
 abort 'Widget plugin source not compiled' unless app.source_build_phase.files_references.include?(bridge_ref)
@@ -144,6 +151,9 @@ info = Xcodeproj::Plist.read_from_path(info_path)
 url_types = (info['CFBundleURLTypes'] || []).reject { |t| (t['CFBundleURLSchemes'] || []).include?('zagscience') }
 url_types << { 'CFBundleURLName' => 'com.zagscience.app.auth', 'CFBundleURLSchemes' => ['zagscience'] }
 info['CFBundleURLTypes'] = url_types
+# Apple Health permission text (Zag Science only reads bodyweight; it never writes to Health).
+info['NSHealthShareUsageDescription'] = 'Zag Science reads your latest bodyweight from Apple Health so your bodyweight, graphs and bodyweight leaderboards stay up to date.'
+info['NSHealthUpdateUsageDescription'] = 'Zag Science does not save anything to Apple Health. It only reads your bodyweight.'
 Xcodeproj::Plist.write_to_path(info, info_path)
 abort 'zagscience URL scheme not registered' unless Xcodeproj::Plist.read_from_path(info_path)['CFBundleURLTypes'].any? { |t| (t['CFBundleURLSchemes'] || []).include?('zagscience') }
 abort 'Capacitor App plugin (link handling) not registered' unless JSON.parse(File.read(config_path)).fetch('packageClassList').include?('AppPlugin')
@@ -161,6 +171,11 @@ end
 puts '[ZagLinks] zagscience:// URL scheme registered and App plugin verified.'
 abort 'App target is not iPhone-only' unless app.build_configurations.all? { |c| c.build_settings['TARGETED_DEVICE_FAMILY'] == '1' }
 puts '[ZagDevices] App and widget set to iPhone only.'
+abort 'Health plugin source not compiled' unless app.source_build_phase.files_references.include?(health_ref)
+abort 'Health plugin not registered' unless JSON.parse(File.read(config_path)).fetch('packageClassList').include?('ZagHealthPlugin')
+abort 'HealthKit entitlement missing' unless File.read(File.join(base,'App/App.entitlements')).include?('com.apple.developer.healthkit')
+abort 'Health permission text missing' unless Xcodeproj::Plist.read_from_path(info_path)['NSHealthShareUsageDescription']
+puts '[ZagHealth] HealthKit plugin, entitlement and permission text installed (read bodyweight only). Version 1.1.'
 puts '[ZagPurchases] Verified StoreKit plugin compile source and packageClassList registration.'
 puts '[ZagWidget] Verified Capacitor plugin compile source and packageClassList registration.'
 puts 'Widget extension, shared entitlements and plugin installed without storyboard replacement.'

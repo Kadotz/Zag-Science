@@ -151,6 +151,55 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     ok(/create or replace function public\.zag_leave_group/.test(fs.readFileSync(path.join(root, 'supabase/003_leave_group.sql'), 'utf8')), 'server function file included');
     await ctx.close();
   }
+  console.log('G. Version 1.1: Apple Health bodyweight + rating prompt');
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    await ctx.route('**/*', r => r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort());
+    await ctx.addInitScript(() => {
+      try { localStorage.setItem('zagAccountGuideV2724', 'shown'); } catch (_) {}
+      window.__calls = []; window.__health = { found: true, kg: 84.6, date: new Date(Date.now() - 3600e3).toISOString(), source: 'Scales' };
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', registerPlugin: () => ({}) };
+      window.ZagNativePlugins = {
+        ZagPurchases: { products: async () => ({ products: [] }), entitlement: async () => ({ verified: true, active: false }), addListener: () => {}, requestReview: async () => { window.__calls.push('review'); } },
+        ZagHealth: { isAvailable: async () => ({ available: true }), requestBodyweightAccess: async () => { window.__calls.push('healthAccess'); return { available: true, requested: true }; }, latestBodyweight: async () => { window.__calls.push('healthRead'); return window.__health; } } };
+      window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) }, from: () => { throw new Error('offline'); } }) };
+    });
+    const page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => d.accept().catch(() => {}));
+    await page.goto('http://127.0.0.1:8771/', { waitUntil: 'load' }); await page.waitForTimeout(3200);
+    ok(await page.evaluate(() => !window.__calls.includes('healthRead') && st.healthBodyweight !== true), 'Apple Health is off until turned on: nothing read at launch');
+    await page.evaluate(() => { st.bodyweightKg = 86; st.bodyweightLog = [{ at: new Date(Date.now() - 5 * 864e5).toISOString(), kg: 86 }]; save(); settings(); });
+    ok(await page.evaluate(() => !!document.getElementById('zagHealthToggle') && document.getElementById('zagHealthToggle').textContent === 'Off' && /never writes to Health/.test(document.getElementById('screen').textContent)), 'Settings shows an Apple Health switch under Bodyweight');
+    await page.evaluate(() => zagToggleHealthBodyweight()); await page.waitForTimeout(300);
+    const r1 = await page.evaluate(() => ({ calls: window.__calls.slice(), kg: st.bodyweightKg, log: st.bodyweightLog.length, modal: document.getElementById('modalRoot').textContent, on: st.healthBodyweight }));
+    ok(r1.on && r1.calls.includes('healthAccess') && r1.kg === 84.6 && r1.log === 2 && /Bodyweight updated/.test(r1.modal) && /84\.6/.test(r1.modal), 'turning it on asks for access and picks up the newer Health weight', r1);
+    ok(await page.evaluate(() => /Last from Health: 84\.6/.test(document.getElementById('screen').textContent)), 'Settings shows the last weight read from Health');
+    // A weight typed in Zag Science after the Health reading wins
+    await page.evaluate(() => { closeModal(); const i = document.getElementById('zagBodyweightInput'); i.value = '85'; zagSaveBodyweight(i); closeModal(); });
+    const r2 = await page.evaluate(async () => { const r = await zagSyncHealthBodyweight(false); return { r, kg: st.bodyweightKg }; });
+    ok(r2.r === 'older' && r2.kg === 85, 'an older Health reading does not overwrite a newer typed weight', r2);
+    // A newer Health weigh-in is picked up when the app comes back to the front
+    await page.evaluate(() => { window.__health = { found: true, kg: 84.2, date: new Date(Date.now() + 60e3).toISOString() }; });
+    const r3 = await page.evaluate(async () => { const r = await zagSyncHealthBodyweight(false); return { r, kg: st.bodyweightKg, last: st.bodyweightLog[st.bodyweightLog.length - 1].kg }; });
+    ok(r3.r === 'updated' && r3.kg === 84.2 && r3.last === 84.2, 'a newer Health weigh-in updates bodyweight and the log', r3);
+    await page.evaluate(() => { window.__health = { found: false }; });
+    ok(await page.evaluate(async () => (await zagSyncHealthBodyweight(false)) === 'none' && st.bodyweightKg === 84.2), 'no Health data: nothing changes');
+    await page.evaluate(() => { zagToggleHealthBodyweight(); });
+    ok(await page.evaluate(() => st.healthBodyweight === false && document.getElementById('zagHealthToggle').textContent === 'Off'), 'can be turned off again');
+    // Rating prompt
+    const rev = await page.evaluate(() => { const out = []; window.__calls = []; st.reviewAsk = null;
+      st.history = Array.from({ length: 4 }, () => ({ day: 'x', sets: [{}] })); out.push(zagMaybeAskForReview());
+      st.history.push({ day: 'x', sets: [{}] }); out.push(zagMaybeAskForReview()); out.push(zagMaybeAskForReview());
+      for (let i = 0; i < 29; i++) st.history.push({}); out.push(zagMaybeAskForReview());
+      st.history.push({}); out.push(zagMaybeAskForReview());
+      return { out, calls: window.__calls.filter(c => c === 'review').length }; });
+    ok(JSON.stringify(rev.out) === '[false,true,false,false,true]' && rev.calls === 2, 'rating asked after the 5th workout, then not again until 30 more', rev);
+    ok(/setTimeout\(zagMaybeAskForReview,1500\)/.test(html), 'rating prompt runs after the Workout Complete pop-up is closed');
+    const rb = fs.readFileSync(path.join(root, 'native-widget/install.rb'), 'utf8'), cm2 = fs.readFileSync(path.join(root, 'codemagic.yaml'), 'utf8');
+    ok(/ZagHealthPlugin/.test(rb) && /com\.apple\.developer\.healthkit/.test(rb) && /NSHealthShareUsageDescription/.test(rb) && /MARKETING_VERSION'\] = '1\.1'/.test(rb) && (cm2.match(/ZagHealth: registerPlugin\('ZagHealth'\)/g) || []).length === 2, 'iOS build adds the Health plugin, permission, entitlement and version 1.1');
+    ok(fs.existsSync(path.join(root, 'native-widget/ZagHealthPlugin.swift')) && /requestAuthorization\(toShare: nil/.test(fs.readFileSync(path.join(root, 'native-widget/ZagHealthPlugin.swift'), 'utf8')), 'Health plugin only asks to read (never to write)');
+    ok(errors.length === 0, 'no script errors (1.1)', errors);
+    await ctx.close();
+  }
   await browser.close(); server.close();
   console.log(`\n${pass} checks passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('HARNESS FAILURE', e); process.exit(2); });

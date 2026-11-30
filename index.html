@@ -1568,7 +1568,7 @@ st.draft={};
 // The planned exercises return for this day's next workout.
 zagClearDaySwaps(st.day);
 recordStreakWorkout();save();zagRescheduleNative().catch(console.warn);returnSound();zagFinishAdvancePending=true;showStreakPopup(true)}
-function zagStreakPopupContinue(btn){if(btn&&btn.closest)btn.closest('.streakOverlay')?.remove();if(zagFinishAdvancePending){zagFinishAdvancePending=false;st.day=(st.day+1)%st.days.length;st.pageScrolls=st.pageScrolls||{};st.pageScrolls.workout=0;zagSkipNextScrollSave=true;zagForceWorkoutTop=true;++zagScrollRestoreToken;save();workout();const pin=()=>{st.pageScrolls.workout=0;window.scrollTo({top:0,left:0,behavior:"instant"})};pin();requestAnimationFrame(()=>requestAnimationFrame(pin));setTimeout(pin,60);setTimeout(()=>{pin();zagForceWorkoutTop=false;save()},220);}}
+function zagStreakPopupContinue(btn){if(btn&&btn.closest)btn.closest('.streakOverlay')?.remove();if(zagFinishAdvancePending){setTimeout(zagMaybeAskForReview,1500);zagFinishAdvancePending=false;st.day=(st.day+1)%st.days.length;st.pageScrolls=st.pageScrolls||{};st.pageScrolls.workout=0;zagSkipNextScrollSave=true;zagForceWorkoutTop=true;++zagScrollRestoreToken;save();workout();const pin=()=>{st.pageScrolls.workout=0;window.scrollTo({top:0,left:0,behavior:"instant"})};pin();requestAnimationFrame(()=>requestAnimationFrame(pin));setTimeout(pin,60);setTimeout(()=>{pin();zagForceWorkoutTop=false;save()},220);}}
 function zagWeightCalculatorHTML(){return `<section class="zagWeightCalc" aria-label="Weight converter"><div class="zagCalcHead"><b>WEIGHT CONVERTER</b><span>kg ↔ lb</span></div><div class="zagCalcInputs"><label>KG<input id="zagCalcKg" type="number" inputmode="decimal" min="0" step="any" placeholder="Kilograms" oninput="zagConvertWeight('kg')"></label><span class="zagCalcSwap">⇄</span><label>LB<input id="zagCalcLb" type="number" inputmode="decimal" min="0" step="any" placeholder="Pounds" oninput="zagConvertWeight('lb')"></label></div><div class="zagCalcNote">Convert machine weights without changing your workout's unit setting.</div></section>`;}
 function zagConvertWeight(source){
  const kg=document.getElementById('zagCalcKg'),lb=document.getElementById('zagCalcLb');if(!kg||!lb)return;
@@ -2056,6 +2056,65 @@ function zagBodyweightKeyHTML(){
  if(!pts.length)return '<p class="zagStrengthLegend">Bodyweight: save your bodyweight in Settings to see it here.</p>';
  return '<p class="zagStrengthLegend"><span style="color:#e73cff">&#9644;</span> Selected strength &nbsp; <span style="color:#fff">&#9644;</span> Bodyweight (now '+esc(weightText(pts[pts.length-1].kg))+'). Both lines show change since the start of the period.</p>';
 }
+// ----- Apple Health: keep bodyweight up to date from Health (read only) -------------------------
+// Off until the person turns it on in Settings. When on, the newest Health weigh-in is used if it is
+// newer than the last weight saved in Zag Science; a weight typed in Zag Science later still wins.
+function zagHealthPlugin(){try{return (typeof zagIsNativeIOS==='function'&&zagIsNativeIOS()&&window.ZagNativePlugins&&window.ZagNativePlugins.ZagHealth)||null}catch(_){return null}}
+function zagHealthSettingHTML(){
+ if(!zagHealthPlugin())return '';
+ const on=!!st.healthBodyweight;
+ return '<div class=settingLine style="margin-top:10px"><div class=grow><b style="font-size:15px">Apple Health</b><div class=note style="margin-top:4px">Use your latest weight from Apple Health (for example from smart scales). Zag Science only reads your weight; it never writes to Health.</div>'+(on&&st.healthBodyweightLast?'<div class=note id=zagHealthLastNote style="margin-top:4px">Last from Health: '+esc(weightText(st.healthBodyweightLast.kg))+' · '+esc(new Date(st.healthBodyweightLast.date).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}))+'</div>':'')+'</div><button class=btn id=zagHealthToggle onclick="zagToggleHealthBodyweight()">'+(on?'On':'Off')+'</button></div>';
+}
+async function zagToggleHealthBodyweight(){
+ const p=zagHealthPlugin();if(!p)return;
+ if(st.healthBodyweight){st.healthBodyweight=false;save();settings();return}
+ try{
+  const r=await p.requestBodyweightAccess();
+  if(r&&r.available===false){modal('Apple Health','<div class=note>Apple Health is not available on this device.</div><button class=pick onclick="closeModal()">OK</button>');return}
+ }catch(e){modal('Apple Health','<div class=note>'+esc(e.message||'Could not ask for Apple Health access.')+'</div><button class=pick onclick="closeModal()">OK</button>');return}
+ st.healthBodyweight=true;save();
+ const result=await zagSyncHealthBodyweight(true);
+ settings();
+ if(result==='updated')modal('Bodyweight updated','<div class=note style="font-size:15px;line-height:1.6">Your bodyweight is now <b style="font-size:20px;color:#fff">'+esc(weightText(st.bodyweightKg))+'</b><br>from Apple Health ('+esc(new Date(st.healthBodyweightLast.date).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}))+').</div><button class=pick onclick="closeModal()">OK</button>');
+ else if(result==='older')modal('Apple Health connected','<div class=note>Your weight in Apple Health is older than the one saved in Zag Science, so nothing changed. New weigh-ins in Health will be picked up automatically.</div><button class=pick onclick="closeModal()">OK</button>');
+ else modal('Apple Health connected','<div class=note>No weight was found in Apple Health yet. If you have weighed yourself in Health, check that Zag Science is allowed to read Weight: Settings → Health → Data Access & Devices → Zag Science.</div><button class=pick onclick="closeModal()">OK</button>');
+}
+let zagHealthSyncing=false;
+async function zagSyncHealthBodyweight(force){
+ const p=zagHealthPlugin();if(!p||!st.healthBodyweight||zagHealthSyncing)return 'off';
+ zagHealthSyncing=true;
+ try{
+  const r=await p.latestBodyweight();
+  if(!r||!r.found)return 'none';
+  const kg=Math.round(Number(r.kg)*1000)/1000,when=new Date(r.date);
+  if(!Number.isFinite(kg)||kg<=0||kg>500||!Number.isFinite(when.getTime()))return 'none';
+  st.healthBodyweightLast={kg:kg,date:when.toISOString()};
+  const log=zagBodyweightLog(),latest=log.reduce(function(m,x){const t=new Date(x.at).getTime();return Number.isFinite(t)&&t>m?t:m},0);
+  if(when.getTime()<=latest){save();return 'older'}
+  st.bodyweightKg=kg;zagLogBodyweight(kg,when);
+  st.bodyweightReminderAnchor=when.getTime();st.bodyweightReminderLastShown=0;save();
+  try{zagRescheduleNative().catch(console.warn)}catch(_){}
+  try{zagSyncBodyweightProfile()}catch(_){}
+  return 'updated';
+ }catch(e){console.warn('Apple Health bodyweight read failed',e);return 'error'}
+ finally{zagHealthSyncing=false}
+}
+// Check Health when the app opens and each time it comes back to the front.
+setTimeout(function(){zagSyncHealthBodyweight(false).then(function(r){if(r==='updated'){let page='';try{page=sessionStorage.getItem('zagActivePage')||''}catch(_){}if(page==='settings')settings()}})},2500);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(function(){zagSyncHealthBodyweight(false).then(function(r){if(r==='updated'){let page='';try{page=sessionStorage.getItem('zagActivePage')||''}catch(_){}if(page==='settings')settings()}})},1200)});
+
+// ----- App Store rating prompt: once after the 5th workout, then again only after 30 more -------
+function zagMaybeAskForReview(){
+ try{
+  const n=Array.isArray(st.history)?st.history.length:0;if(n<5)return false;
+  const r=st.reviewAsk||null;if(r&&n-Number(r.count||0)<30)return false;
+  const p=(typeof zagIsNativeIOS==='function'&&zagIsNativeIOS()&&window.ZagNativePlugins&&window.ZagNativePlugins.ZagPurchases)||null;
+  if(!p||typeof p.requestReview!=='function')return false;
+  st.reviewAsk={at:new Date().toISOString(),count:n};save();
+  p.requestReview().catch(function(){});
+  return true;
+ }catch(_){return false}
+}
 function zagBodyweightDisplay(){if(st.bodyweightKg===null||st.bodyweightKg===""||!Number.isFinite(Number(st.bodyweightKg)))return "";return kgToDisplay(Number(st.bodyweightKg))}
 function zagSaveBodyweight(input){let v=(input?.value||"").trim();if(!v){st.bodyweightKg=null;save();settings();return}let kg=displayToKg(v);if(!Number.isFinite(Number(kg))||Number(kg)<=0){alert("Enter a valid bodyweight.");return}const savedAt=new Date();zagBodyweightLog();st.bodyweightKg=Math.round(Number(kg)*1000)/1000;zagLogBodyweight(st.bodyweightKg,savedAt);st.bodyweightReminderAnchor=savedAt.getTime();st.bodyweightReminderLastShown=0;save();zagRescheduleNative().catch(console.warn);zagSyncBodyweightProfile();settings();modal('Bodyweight saved','<div class=note style="font-size:15px;line-height:1.6">Your bodyweight is now <b style="font-size:20px;color:#fff">'+esc(weightText(st.bodyweightKg))+'</b><br>Saved '+esc(savedAt.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}))+' at '+esc(savedAt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}))+'</div><button class=pick onclick="closeModal()">OK</button>')}
 async function zagSyncBodyweightProfile(){if(!zagSb||!zagSession?.user||!Number.isFinite(Number(st.bodyweightKg))||Number(st.bodyweightKg)<=0)return;try{await zagSb.from('profiles').update({bodyweight_kg:Number(st.bodyweightKg),updated_at:new Date().toISOString()}).eq('id',zagSession.user.id)}catch(e){console.warn('Bodyweight cloud update failed',e)}}
@@ -2132,7 +2191,7 @@ function streakReminderTimeSetting(){
 function settings(){setActiveNav("settings");document.getElementById("screen").innerHTML=`<div class=title><h1>Settings</h1></div><div class=pagecard><div class=accountRow><div class=accountIcon style="font-size:18px;font-weight:900">ZS</div><div class=grow><b>Account & Cloud</b><div class=coming id="zagAccountStatus">${zagAccountStatusText()}</div></div>${zagSession?.user?`<button class=btn onclick="zagChangeUsername()">Change Username</button>`:""}<button class=btn onclick="openZagAccount()">Account</button></div></div>${typeof zagProSettingsHTML==='function'?zagProSettingsHTML():''}<div class=pagecard><b>Training</b>
 <div class=settingLine><div class=grow><b style="font-size:15px">Stick Week</b><div class=note style="margin-top:4px">Locks every exercise to Stick Week: the Week 8 PB sets through 105%, followed by 4 empty back-off set slots.</div></div><button class="btn stickWeekSwitch ${st.stickWeek?'on':''}" onclick="toggleStickWeek()">${st.stickWeek?"On":"Off"}</button></div>
 <div class=settingLine><div class=grow><b style="font-size:15px">Weight Units</b><div class=note style="margin-top:4px">Changes weights throughout Zag Science.</div></div><button class=btn onclick="toggleWeightUnit()">${weightUnit()}</button></div><div class=note>Tap to switch between kilograms and pounds. All displayed and entered weights convert automatically.</div>
-<div class=settingLine><div class=grow><b style="font-size:15px">Bodyweight</b><div class=note style="margin-top:4px">Used for bodyweight-ratio leaderboards.</div></div><div style="display:flex;align-items:center;gap:6px"><input id=zagBodyweightInput class=cell type=number inputmode=decimal step=0.1 min=1 value="${zagBodyweightDisplay()}" placeholder="—" style="width:82px;padding:8px;text-align:right"><span class=small>${weightUnit()}</span><button class=btn onclick="zagSaveBodyweight(document.getElementById('zagBodyweightInput'))">Save</button></div></div></div><div class=pagecard><b>Notifications</b>
+<div class=settingLine><div class=grow><b style="font-size:15px">Bodyweight</b><div class=note style="margin-top:4px">Used for bodyweight-ratio leaderboards.</div></div><div style="display:flex;align-items:center;gap:6px"><input id=zagBodyweightInput class=cell type=number inputmode=decimal step=0.1 min=1 value="${zagBodyweightDisplay()}" placeholder="—" style="width:82px;padding:8px;text-align:right"><span class=small>${weightUnit()}</span><button class=btn onclick="zagSaveBodyweight(document.getElementById('zagBodyweightInput'))">Save</button></div></div>${zagHealthSettingHTML()}</div><div class=pagecard><b>Notifications</b>
 <div class=note style="margin:6px 0 4px">Choose which Zag Science notifications you want to receive.</div>
 ${notificationToggle("workoutReminder","Workout reminder","Reminders for your scheduled workouts.")}
 ${notificationToggle("leaderboardChanges","Leaderboard changes","Group alerts when leaderboard positions change.")}
