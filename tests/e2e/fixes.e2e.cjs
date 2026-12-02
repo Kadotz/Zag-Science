@@ -179,10 +179,16 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     ok(r2.r === 'older' && r2.kg === 85, 'an older Health reading does not overwrite a newer typed weight', r2);
     // A newer Health weigh-in is picked up when the app comes back to the front
     await page.evaluate(() => { window.__health = { found: true, kg: 84.2, date: new Date(Date.now() + 60e3).toISOString() }; });
-    const r3 = await page.evaluate(async () => { const r = await zagSyncHealthBodyweight(false); return { r, kg: st.bodyweightKg, last: st.bodyweightLog[st.bodyweightLog.length - 1].kg }; });
-    ok(r3.r === 'updated' && r3.kg === 84.2 && r3.last === 84.2, 'a newer Health weigh-in updates bodyweight and the log', r3);
+    const r3 = await page.evaluate(async () => { closeModal(); const r = await zagSyncHealthBodyweight(false); return { r, kg: st.bodyweightKg, modal: document.getElementById('modalRoot').textContent }; });
+    ok(r3.r === 'asked' && r3.kg === 85 && /New weight from Apple Health/.test(r3.modal) && /84\.2/.test(r3.modal) && /keep 85/.test(r3.modal), 'a newer Health weigh-in found automatically asks first (nothing changed yet)', r3);
+    const r3b = await page.evaluate(() => { zagAnswerHealthWeight(true); return { kg: st.bodyweightKg, last: st.bodyweightLog[st.bodyweightLog.length - 1].kg, modal: document.getElementById('modalRoot').textContent }; });
+    ok(r3b.kg === 84.2 && r3b.last === 84.2 && /Bodyweight saved/.test(r3b.modal), 'answering Yes saves the Health weight', r3b);
+    await page.evaluate(() => { closeModal(); window.__health = { found: true, kg: 83.9, date: new Date(Date.now() + 120e3).toISOString() }; });
+    const r3c = await page.evaluate(async () => { await zagSyncHealthBodyweight(false); zagAnswerHealthWeight(false); const again = await zagSyncHealthBodyweight(false); return { kg: st.bodyweightKg, again, modal: document.getElementById('modalRoot').textContent }; });
+    ok(r3c.kg === 84.2 && r3c.again === 'ignored' && !/New weight/.test(r3c.modal), 'answering No keeps the current weight and that weigh-in is not asked about again', r3c);
     await page.evaluate(() => { window.__health = { found: false }; });
     ok(await page.evaluate(async () => (await zagSyncHealthBodyweight(false)) === 'none' && st.bodyweightKg === 84.2), 'no Health data: nothing changes');
+    await page.evaluate(() => { window.__health = { found: true, kg: 84, date: new Date(Date.now() + 300e3).toISOString() }; window.ZagNativePlugins.ZagHealth.latestBodyweight = () => new Promise(() => {}); });
     await page.evaluate(() => { zagToggleHealthBodyweight(); });
     ok(await page.evaluate(() => st.healthBodyweight === false && document.getElementById('zagHealthToggle').textContent === 'Off'), 'can be turned off again');
     // Rating prompt
@@ -198,6 +204,109 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     ok(/ZagHealthPlugin/.test(rb) && /com\.apple\.developer\.healthkit/.test(rb) && /NSHealthShareUsageDescription/.test(rb) && /MARKETING_VERSION'\] = '1\.1'/.test(rb) && (cm2.match(/ZagHealth: registerPlugin\('ZagHealth'\)/g) || []).length === 2, 'iOS build adds the Health plugin, permission, entitlement and version 1.1');
     ok(fs.existsSync(path.join(root, 'native-widget/ZagHealthPlugin.swift')) && /requestAuthorization\(toShare: nil/.test(fs.readFileSync(path.join(root, 'native-widget/ZagHealthPlugin.swift'), 'utf8')), 'Health plugin only asks to read (never to write)');
     ok(errors.length === 0, 'no script errors (1.1)', errors);
+    await ctx.close();
+  }
+  console.log('H. Weight-stack camera');
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    await ctx.route('**/*', r => r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort());
+    await ctx.addInitScript(() => {
+      try { localStorage.setItem('zagAccountGuideV2724', 'shown'); } catch (_) {}
+      window.__scan = { cancelled: false, items: [] };
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', registerPlugin: () => ({}) };
+      window.ZagNativePlugins = { ZagPurchases: { products: async () => ({ products: [] }), entitlement: async () => ({ verified: true, active: false }), addListener: () => {} },
+        ZagStackScan: { scan: async (o) => { window.__scanSource = o && o.source; return window.__scan; } } };
+      window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) }, from: () => { throw new Error('offline'); } }) };
+    });
+    const page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => d.accept().catch(() => {}));
+    await page.goto('http://127.0.0.1:8771/', { waitUntil: 'load' }); await page.waitForTimeout(700);
+    // Parsing: units, OCR quirks, dual-labelled stacks
+    const p = await page.evaluate(() => ({
+      plain: zagParseStackText([{ text: '5' }, { text: '10' }, { text: '15' }, { text: '20' }, { text: '25' }], 'kg'),
+      lb: zagParseStackText([{ text: '10 LB' }, { text: '20 LBS' }, { text: '3O lb' }, { text: '40 Ib' }], 'kg'),
+      both: zagParseStackText([{ text: '5 kg' }, { text: '10 lb' }, { text: '10 kg' }, { text: '20 lb' }, { text: '15 kg' }, { text: '30 lb' }], 'kg'),
+      bothLb: zagParseStackText([{ text: '5 kg' }, { text: '10 lb' }, { text: '10 kg' }, { text: '20 lb' }], 'lb'),
+      header: zagParseStackText([{ text: 'KG' }, { text: '7.5' }, { text: '12,5' }, { text: '17.5' }, { text: '2024' }], 'lb'),
+    }));
+    ok(p.plain.unit === 'kg' && JSON.stringify(p.plain.values) === '[5,10,15,20,25]', 'plain numbers read in the app unit', p.plain);
+    ok(p.lb.unit === 'lb' && JSON.stringify(p.lb.values) === '[10,20,30,40]', 'lb stack recognised (including OCR "Ib" and "3O")', p.lb);
+    ok(p.both.both && p.both.unit === 'kg' && JSON.stringify(p.both.values) === '[5,10,15]' && p.bothLb.unit === 'lb' && JSON.stringify(p.bothLb.values) === '[10,20]', 'stack marked in both: keeps the app unit', { a: p.both, b: p.bothLb });
+    ok(p.header.unit === 'kg' && JSON.stringify(p.header.values) === '[7.5,12.5,17.5]', 'unit from a KG label, decimals with commas, silly numbers dropped', p.header);
+    // Scan -> check screen -> save, on a lb stack while the app is in kg
+    const ex = await page.evaluate(() => { st.weightUnit = st.weightUnit || 'kg'; st.day = 0; workout(); return zagEffectiveMains()[0]; });
+    ok(await page.evaluate(() => !!document.querySelector('#exercise-0 .zagStackBtn')), 'each exercise has a camera button');
+    await page.evaluate(() => { window.__scan = { cancelled: false, items: [{ text: '10 LB' }, { text: '20 LB' }, { text: '30 LB' }, { text: '40 LB' }, { text: '50 LB' }, { text: '60 LB' }, { text: '70 LB' }, { text: '80 LB' }, { text: '90 LB' }, { text: '100 LB' }] }; zagStackMenu(0); });
+    ok(await page.evaluate(() => /Take photo of stack/.test(document.getElementById('modalRoot').textContent)), 'camera menu offers Take photo');
+    await page.evaluate(() => zagStackScan(0, 'camera')); await page.waitForTimeout(200);
+    const ed = await page.evaluate(() => ({ v: document.getElementById('zagStackValues').value, lbSel: document.getElementById('zagStackUnitLb').classList.contains('sel'), note: document.getElementById('zagStackConvertNote').textContent, src: window.__scanSource }));
+    ok(ed.v === '10, 20, 30, 40, 50, 60, 70, 80, 90, 100' && ed.lbSel && /converted/.test(ed.note) && ed.src === 'camera', 'check screen shows the numbers, picks lb and says they will be converted', ed);
+    await page.evaluate(() => zagStackSave(0));
+    const saved = await page.evaluate((ex) => st.stacks[ex], ex);
+    ok(saved && saved.unit === 'lb' && Math.abs(saved.kg[0] - 4.536) < 0.01 && Math.abs(saved.kg[9] - 45.359) < 0.01, 'saved in kg, converted from lb', saved);
+    // Rounding to the nearest plate
+    const rnd = await page.evaluate((ex) => ({ a: zagStackNearestKg(ex, 20), b: zagStackNearestKg(ex, 200), c: zagStackNearestKg(ex, 1), none: zagStackNearestKg('No Such Machine', 47.3) }), ex);
+    ok(Math.abs(rnd.a - 18.144) < 0.01 && Math.abs(rnd.b - 45.359) < 0.01 && Math.abs(rnd.c - 4.536) < 0.01 && rnd.none === 47.3, 'weights snap to the nearest plate (top and bottom of the stack too); no stack = unchanged', rnd);
+    const row = await page.evaluate(() => { const card = document.getElementById('exercise-0'); const inp = card.querySelector('table tr:nth-child(2) input.cell'); return { ph: inp.placeholder, on: card.querySelector('.zagStackBtn').classList.contains('on'), target: card.querySelector('table tr:nth-child(2) td:nth-child(3)').textContent }; });
+    const expectPh = await page.evaluate((ex) => String(kgToDisplay(zagStackNearestKg(ex, sets(ex, zagSlotWeek(st.day, 0))[0].kg))), ex);
+    ok(row.on && row.ph === expectPh && row.ph !== row.target, 'Actual Weight hint shows the nearest plate; Target Weight stays exact', { row, expectPh });
+    await page.evaluate(() => { const btn = document.querySelector('#exercise-0 table tr:nth-child(2) .fist'); one(0, 0, btn); });
+    const logged = await page.evaluate((ex) => { const k0 = Object.keys(st.draft)[0]; return { kg: st.draft[k0] && st.draft[k0].kg, expected: zagStackNearestKg(ex, sets(ex, zagSlotWeek(st.day, 0))[0].kg) }; }, ex);
+    ok(logged.kg !== undefined && Math.abs(Number(logged.kg) - Number(logged.expected)) < 0.01, 'quick-log fist logs the nearest plate', logged);
+    // Type instead, kg, then remove
+    await page.evaluate(() => { zagStackEditor(0); document.getElementById('zagStackValues').value = '5'; zagStackSetUnit('kg'); zagStackSave(0); });
+    ok(await page.evaluate(() => /at least two/.test(document.getElementById('zagStackMsg').textContent)), 'needs at least two numbers');
+    await page.evaluate(() => { document.getElementById('zagStackValues').value = '5, 10, 15, 20, 25, 30, 35, 40, 45, 50'; zagStackSave(0); });
+    ok(await page.evaluate((ex) => st.stacks[ex].unit === 'kg' && st.stacks[ex].kg[4] === 25 && zagStackNearestKg(ex, 47) === 45 && zagStackNearestKg(ex, 48) === 50 && zagStackNearestKg(ex, 47.5) === 45, ex), 'typed kg stack saved; 47 -> 45, 48 -> 50, halfway -> lighter');
+    await page.evaluate(() => { zagStackMenu(0); zagStackRemove(0); });
+    ok(await page.evaluate((ex) => !st.stacks[ex] && !document.querySelector('#exercise-0 .zagStackBtn').classList.contains('on'), ex), 'stack can be removed');
+    // No photo text found
+    await page.evaluate(() => { window.__scan = { cancelled: false, items: [{ text: 'TECHNOGYM' }] }; });
+    await page.evaluate(() => zagStackScan(0, 'library')); await page.waitForTimeout(150);
+    ok(await page.evaluate(() => /No numbers could be read/.test(document.getElementById('modalRoot').textContent) && window.__scanSource === 'library'), 'unreadable photo explained; can choose a photo instead');
+    ok(errors.length === 0, 'no script errors (stack camera)', errors);
+    const rb = fs.readFileSync(path.join(root, 'native-widget/install.rb'), 'utf8');
+    ok(/ZagStackScanPlugin/.test(rb) && /NSCameraUsageDescription/.test(rb) && fs.existsSync(path.join(root, 'native-widget/ZagStackScanPlugin.swift')), 'iOS build adds the scanner and camera permission text');
+    await ctx.close();
+  }
+  console.log('I. 2 / 2.5 / 5 rounding buttons');
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    await ctx.route('**/*', r => r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort());
+    await ctx.addInitScript(() => { try { localStorage.setItem('zagAccountGuideV2724', 'shown'); } catch (_) {} });
+    const page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => d.accept().catch(() => {}));
+    await page.goto('http://127.0.0.1:8771/', { waitUntil: 'load' }); await page.waitForTimeout(600);
+    const r = await page.evaluate(() => { st.units = 'kg'; return { a: zagRoundToStepKg(108.8, 5), b: zagRoundToStepKg(108.8, 2.5), c: zagRoundToStepKg(106.4, 2.5), d: zagRoundToStepKg(13.1, 2), e: zagRoundToStepKg(13, 2), f: zagRoundToStepKg(47.5, 5), g: zagRoundToStepKg(0, 5), h: zagRoundToStepKg('', 5) }; });
+    ok(r.a === 110 && r.b === 110 && r.c === 107.5 && r.d === 14 && r.e === 12 && r.f === 45 && r.g === 0 && r.h === '', 'rounds to the nearest 2 / 2.5 / 5 (halfway goes lighter)', r);
+    const lb = await page.evaluate(() => { st.units = 'lb'; const a = kgToDisplay(zagRoundToStepKg(50, 5)), b = kgToDisplay(zagRoundToStepKg(50, 10)), c = kgToDisplay(zagRoundToStepKg(20, 2.5)); st.units = 'kg'; return { a, b, c }; });
+    ok(lb.a === 110 && lb.b === 110 && lb.c === 45, 'in lb mode it rounds in pounds (50 kg = 110.2 lb -> 110; 20 kg = 44.1 lb -> 45 on 2.5)', lb);
+    await page.evaluate(() => { st.units = 'kg'; st.day = 0; const ex = zagEffectiveMains()[0]; st.max[ex] = 63; save(); workout(); });
+    ok(await page.evaluate(() => { const b = [...document.querySelectorAll('#exercise-0 .zagWeightTools button')].map(x => x.textContent); return JSON.stringify(b) === '["📷","2","2.5","5"]'; }), 'each exercise shows camera, 2, 2.5 and 5');
+    await page.evaluate(() => { toggleExerciseCard(0); zagToggleRoundStep(0, 5); });
+    const st5 = await page.evaluate(() => { const ex = zagEffectiveMains()[0], t = sets(ex, zagSlotWeek(st.day, 0)); const rows = [...document.querySelectorAll('#exercise-0 table tr')].slice(1); return { on: [...document.querySelectorAll('#exercise-0 .zagStepBtn.on')].map(x => x.textContent), ph: rows.map(r => r.querySelector('input.cell').placeholder), want: t.map(x => x.backoff ? '' : String(kgToDisplay(Math.round(x.kg / 5) * 5))), open: !document.getElementById('exercise-0').classList.contains('collapsed') }; });
+    ok(JSON.stringify(st5.on) === '["5"]' && st5.open && st5.ph.every((p, i) => st5.want[i] === '' || Number(p) % 5 === 0), '5 on: hints are multiples of 5, card stays open', st5);
+    await page.evaluate(() => zagToggleRoundStep(0, 2));
+    ok(await page.evaluate(() => JSON.stringify([...document.querySelectorAll('#exercise-0 .zagStepBtn.on')].map(x => x.textContent)) === '["2"]'), 'only one rounding button on at a time');
+    await page.evaluate(() => zagToggleRoundStep(0, 2));
+    ok(await page.evaluate(() => document.querySelectorAll('#exercise-0 .zagStepBtn.on').length === 0 && !st.roundSteps[zagEffectiveMains()[0]]), 'tapping again turns it off');
+    // Pounds: buttons become 2.5 / 5 / 10, and choices carry across a unit switch
+    const sw = await page.evaluate(() => { const ex = zagEffectiveMains()[0]; const out = {};
+      zagToggleRoundStep(0, 2); st.units = 'lb'; workout(); out.lbButtons = [...document.querySelectorAll('#exercise-0 .zagStepBtn')].map(x => x.textContent); out.lbOn = [...document.querySelectorAll('#exercise-0 .zagStepBtn.on')].map(x => x.textContent);
+      zagToggleRoundStep(0, 10); st.units = 'kg'; workout(); out.kgOn = [...document.querySelectorAll('#exercise-0 .zagStepBtn.on')].map(x => x.textContent);
+      st.units = 'lb'; zagToggleRoundStep(0, 2.5); st.units = 'kg'; workout(); out.kgFromLb25 = [...document.querySelectorAll('#exercise-0 .zagStepBtn.on')].map(x => x.textContent);
+      st.roundSteps[ex] = 5; out.legacy = zagRoundStep(ex); st.units = 'lb'; out.legacyLb = zagRoundStep(ex); st.units = 'kg'; delete st.roundSteps[ex]; workout(); return out; });
+    ok(JSON.stringify(sw.lbButtons) === '["2.5","5","10"]' && JSON.stringify(sw.lbOn) === '["5"]' && JSON.stringify(sw.kgOn) === '["5"]' && JSON.stringify(sw.kgFromLb25) === '["2.5"]' && sw.legacy === 5 && sw.legacyLb === 10, 'lb buttons are 2.5 / 5 / 10; kg 2 -> lb 5, lb 10 -> kg 5, lb 2.5 -> kg 2.5', sw);
+    // Rounding beats a saved stack; saving a stack turns rounding off
+    await page.evaluate(() => { zagStackEditor(0); document.getElementById('zagStackValues').value = '7, 14, 21, 28, 35, 42, 49, 56'; zagStackSetUnit('kg'); zagStackSave(0); zagToggleRoundStep(0, 5); });
+    const both = await page.evaluate(() => { const ex = zagEffectiveMains()[0]; return { fill: zagStackFillKg(ex, 47), camOn: document.querySelector('#exercise-0 .zagStackBtn').classList.contains('on') }; });
+    ok(both.fill === 45 && !both.camOn, 'a rounding button that is on is used instead of the stack', both);
+    await page.evaluate(() => { zagStackEditor(0); zagStackSave(0); });
+    ok(await page.evaluate(() => { const ex = zagEffectiveMains()[0]; return !st.roundSteps[ex] && zagStackFillKg(ex, 47) === 49; }), 'saving a stack switches rounding off and uses the stack again');
+    await page.evaluate(() => { const ex = zagEffectiveMains()[0]; delete st.stacks[ex]; zagToggleRoundStep(0, 2.5); workout(); const btn = document.querySelector('#exercise-0 table tr:nth-child(7) .fist'); one(0, 5, btn); });
+    const lg = await page.evaluate(() => { const ex = zagEffectiveMains()[0], t = sets(ex, zagSlotWeek(st.day, 0))[5]; const key = Object.keys(st.draft).find(k => st.draft[k] && st.draft[k].kg !== undefined && st.draft[k].kg !== ''); return { kg: Number(st.draft[key].kg), planned: t.kg }; });
+    ok(Math.abs(lg.kg / 2.5 - Math.round(lg.kg / 2.5)) < 1e-6 && Math.abs(lg.kg - lg.planned) <= 1.25, 'quick-log fist logs the 2.5-rounded weight', lg);
+    const w = await page.evaluate(() => { const t = document.querySelector('#exercise-0 .exerciseControls'); return { sw: t.scrollWidth, cw: t.clientWidth }; });
+    ok(w.sw <= w.cw + 1, 'buttons fit on a 390-wide phone without overflowing', w);
+    ok(errors.length === 0, 'no script errors (rounding)', errors);
     await ctx.close();
   }
   await browser.close(); server.close();

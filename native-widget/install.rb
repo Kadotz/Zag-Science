@@ -37,6 +37,10 @@ app.source_build_phase.add_file_reference(purchases_ref)
 FileUtils.cp('native-widget/ZagHealthPlugin.swift', File.join(base,'App/ZagHealthPlugin.swift'))
 health_ref = app_group_ref.new_file('ZagHealthPlugin.swift')
 app.source_build_phase.add_file_reference(health_ref)
+# Weight-stack scanner (camera + on-device text recognition).
+FileUtils.cp('native-widget/ZagStackScanPlugin.swift', File.join(base,'App/ZagStackScanPlugin.swift'))
+stack_ref = app_group_ref.new_file('ZagStackScanPlugin.swift')
+app.source_build_phase.add_file_reference(stack_ref)
 widget_group = project.main_group.find_subpath('ZagStrengthWidget', true)
 widget_file = widget_group.new_file('ZagStrengthWidget/ZagStrengthWidget.swift')
 widget = project.new_target(:app_extension, 'ZagStrengthWidget', :ios, '17.0')
@@ -136,7 +140,7 @@ abort "Missing Capacitor configuration: #{config_path}" unless File.exist?(confi
 require 'json'
 config = JSON.parse(File.read(config_path))
 config['packageClassList'] ||= []
-config['packageClassList'] |= ['ZagWidgetPlugin', 'ZagPurchasesPlugin', 'ZagHealthPlugin']
+config['packageClassList'] |= ['ZagWidgetPlugin', 'ZagPurchasesPlugin', 'ZagHealthPlugin', 'ZagStackScanPlugin']
 File.write(config_path, JSON.pretty_generate(config) + "\n")
 project.save
 abort 'Widget plugin source not compiled' unless app.source_build_phase.files_references.include?(bridge_ref)
@@ -154,6 +158,9 @@ info['CFBundleURLTypes'] = url_types
 # Apple Health permission text (Zag Science only reads bodyweight; it never writes to Health).
 info['NSHealthShareUsageDescription'] = 'Zag Science reads your latest bodyweight from Apple Health so your bodyweight, graphs and bodyweight leaderboards stay up to date.'
 info['NSHealthUpdateUsageDescription'] = 'Zag Science does not save anything to Apple Health. It only reads your bodyweight.'
+# Weight-stack scanner permission text.
+info['NSCameraUsageDescription'] = 'Zag Science uses the camera to photograph a machine weight stack and read the plate numbers. The photo is not saved or uploaded.'
+info['NSPhotoLibraryUsageDescription'] = 'Zag Science can read the plate numbers from a photo of a weight stack that you choose. The photo is not saved or uploaded.'
 Xcodeproj::Plist.write_to_path(info, info_path)
 abort 'zagscience URL scheme not registered' unless Xcodeproj::Plist.read_from_path(info_path)['CFBundleURLTypes'].any? { |t| (t['CFBundleURLSchemes'] || []).include?('zagscience') }
 abort 'Capacitor App plugin (link handling) not registered' unless JSON.parse(File.read(config_path)).fetch('packageClassList').include?('AppPlugin')
@@ -175,6 +182,10 @@ abort 'Health plugin source not compiled' unless app.source_build_phase.files_re
 abort 'Health plugin not registered' unless JSON.parse(File.read(config_path)).fetch('packageClassList').include?('ZagHealthPlugin')
 abort 'HealthKit entitlement missing' unless File.read(File.join(base,'App/App.entitlements')).include?('com.apple.developer.healthkit')
 abort 'Health permission text missing' unless Xcodeproj::Plist.read_from_path(info_path)['NSHealthShareUsageDescription']
+abort 'Stack scanner plugin source not compiled' unless app.source_build_phase.files_references.include?(stack_ref)
+abort 'Stack scanner plugin not registered' unless JSON.parse(File.read(config_path)).fetch('packageClassList').include?('ZagStackScanPlugin')
+abort 'Camera permission text missing' unless Xcodeproj::Plist.read_from_path(info_path)['NSCameraUsageDescription']
+puts '[ZagStackScan] Weight-stack scanner plugin and camera permission text installed.'
 puts '[ZagHealth] HealthKit plugin, entitlement and permission text installed (read bodyweight only). Version 1.1.'
 puts '[ZagPurchases] Verified StoreKit plugin compile source and packageClassList registration.'
 puts '[ZagWidget] Verified Capacitor plugin compile source and packageClassList registration.'

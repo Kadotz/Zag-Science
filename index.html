@@ -464,7 +464,7 @@ body.zagGroupsBooting #screen{visibility:visible!important}
 .zagCalcTipPage{position:absolute;inset:0;display:none;flex-direction:column;justify-content:center;align-items:center;box-sizing:border-box;padding:10% 9% 14%;text-align:center;background:radial-gradient(ellipse at top,#350b49 0%,#13061d 45%,#050309 90%);border:2px solid #d84cff;border-radius:20px;color:white;box-shadow:inset 0 0 26px #8c1daf,0 0 18px #a820dc;overflow:auto}
 .zagCalcTipPage h2{font-size:clamp(21px,5vw,32px);color:#f5d6ff;margin:12px 0}.zagCalcTipPage p{font-size:clamp(13px,3.4vw,17px);line-height:1.5}.zagCalcTipIcon{font-weight:900;font-size:clamp(24px,6vw,38px);color:#ef65ff;text-shadow:0 0 20px #d72bff}.zagCalcTipExample{border:1px solid #b837e8;border-radius:12px;padding:13px 18px;line-height:1.8;font-size:18px;font-weight:800;background:#260c33}.zagCalcTipPage .zagCalcTipFoot{font-size:12px;color:#cfacd8}
 </style>
-</head>
+<style>.zagWeightTools{justify-self:start;display:flex;gap:4px;align-items:center;min-width:0}.zagStepBtn{width:28px;height:30px;padding:0;border-radius:8px;border:1px solid #6d2a8c;background:#120a1c;color:#e9d3f5;font-size:11px;font-weight:800;cursor:pointer}.zagStepBtn.on{border-color:#e73cff;background:#3a1250;color:#fff;box-shadow:0 0 10px rgba(231,60,255,.55)}.zagStackBtn{width:30px;height:30px;padding:0;border-radius:8px;border:1px solid #6d2a8c;background:#120a1c;font-size:15px;line-height:28px;cursor:pointer}.zagStackBtn.on{border-color:#e73cff;box-shadow:0 0 10px rgba(231,60,255,.55)}#modalRoot .btn.sel{border-color:#e73cff;background:#3a1250;color:#fff}</style></head>
 <body><div class="app">
 <img class="logo" alt="Zag Science" src="assets/images/asset-006-8b283c6b61e7.png">
 <main id="screen"></main></div>
@@ -1264,8 +1264,8 @@ function zagPreviousMouse(event,input){
  if(event.detail>=2){event.preventDefault();clearTimeout(input._zagSingleTimer);input._zagSingleTimer=null;input.blur();zagQuickPrevious(input);}
 }
 function workout(){setActiveNav("workout");if(zagDataReady)zagEnsureDaySlots(st);let d=st.days[st.day],mains=zagEffectiveMains(),extras=zagEffectiveExtras(),s=`<div class=top><button class=btn onclick="move(-1)">‹ Back</button><div class=title><div class="zagGuideTitle"><h1>${esc(d[0])}</h1><button type="button" class="zagGuideLaunch" onclick="zagOpenWorkoutGuide()" aria-label="Workout guide"><img src="assets/images/workout-guide-info-icon.png" alt=""></button></div><p>${esc(st.splitName)} • Day ${st.day+1}/${st.days.length}</p></div><button class=btn onclick="move(1)">Next ›</button></div>`;
-mains.forEach((ex,e)=>{let wk=zagSlotWeek(st.day,e),occ=zagSlotOcc(mains,e),ts=sets(ex,wk),previousSets=zagPreviousSets(ex),w=st.stickWeek?"stick":wk;s+=`<section id="exercise-${e}" class="exercise collapsed"><div class="exerciseTitleRow"><div class=n>${e+1}</div><div class=name>${esc(ex)}</div><div class="titleMaxTop">MAX: ${weightText(st.max[ex]||0)}</div><div class="exerciseControls"><button class="exerciseExpand" type="button" onclick="event.stopPropagation();toggleExerciseCard(${e})">EXPAND</button><select class=week onclick="event.stopPropagation()" onchange="setExerciseWeek(${e},this.value)">${st.stickWeek?`<option value="stick" selected>Stick Week</option>`:[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n==w?'selected':''}>Week ${n}</option>`).join("")}</select><span></span><button class="btn editMain" onclick="event.stopPropagation();chooseExtraForMain(${e})">Edit</button></div></div><div class=exerciseBody><table><tr><th>Set</th><th>%</th><th>Target<br>Weight</th><th>Target<br>Reps</th><th>Actual<br>Weight</th><th>Actual<br>Reps</th><th>Quick</th></tr>`;
-ts.forEach((t,i)=>{let key=k(ex,i,occ),v=st.draft[key]||{},prev=previousSets[i]||{},prevKg=Number.isFinite(Number(prev.kg))&&prev.kg!==undefined?String(kgToDisplay(prev.kg)):"",prevReps=Number.isFinite(Number(prev.reps))&&prev.reps!==undefined?String(prev.reps):"",stick=st.stickWeek,workStart=stick?4:5,setLabel=t.backoff?"B"+(i-8):(i<workStart?"W"+(i+1):i-workStart+1),pct=t.backoff?"":(Math.round(t.p*1000)/10+"%");s+=`<tr><td>${setLabel}</td><td>${pct}</td><td>${t.backoff?"":kgToDisplay(t.kg)}</td><td>${t.backoff?"":t.r}</td><td><input class="cell zagPreviousInput" onpointerdown="if(event.pointerType==='touch'&&this.value===''&&this.dataset.zagPrevious)event.preventDefault()" type=number inputmode=decimal aria-label="Actual weight; double tap to use previous session weight" placeholder="${prevKg}" data-zag-previous="${prevKg}" ondblclick="zagPreviousMouse(event,this)" ontouchstart="zagPreviousStart(event,this)" ontouchend="zagPreviousTouch(event,this)" value="${v.kg===undefined||v.kg===""?"":kgToDisplay(v.kg)}" oninput="zagUpdateSetButton(this)" onchange="field('${esc(q(key))}','kg',this.value)"></td><td><input class="cell zagPreviousInput" onpointerdown="if(event.pointerType==='touch'&&this.value===''&&this.dataset.zagPrevious)event.preventDefault()" type=number inputmode=decimal min="0.5" step="0.5" aria-label="Actual reps; double tap to use previous session reps" placeholder="${prevReps}" data-zag-previous="${prevReps}" ondblclick="zagPreviousMouse(event,this)" ontouchstart="zagPreviousStart(event,this)" ontouchend="zagPreviousTouch(event,this)" value="${v.r??""}" oninput="zagUpdateSetButton(this)" onchange="field('${esc(q(key))}','r',this.value)"></td><td><button class="fist ${v.done||(v.kg!==undefined&&v.kg!==''&&v.r!==undefined&&v.r!=='')?'done':''}" onclick="one(${e},${i},this)">&nbsp;</button></td></tr>`});s+=`</table><div class=exerciseBottomActions><button class=exComplete onclick="completeExercise(${e})"><img class=flameimg src="assets/images/asset-017-67cca83dc4cc.png"><span>NEXT EXERCISE</span></button><button class=allSetsBtn onclick="fillAllSets(${e})" aria-label="Fill all sets"><span>ALL</span><span class=allSetsFist></span></button></div></div></section>`});
+mains.forEach((ex,e)=>{let wk=zagSlotWeek(st.day,e),occ=zagSlotOcc(mains,e),ts=sets(ex,wk),previousSets=zagPreviousSets(ex),w=st.stickWeek?"stick":wk;s+=`<section id="exercise-${e}" class="exercise collapsed"><div class="exerciseTitleRow"><div class=n>${e+1}</div><div class=name>${esc(ex)}</div><div class="titleMaxTop">MAX: ${weightText(st.max[ex]||0)}</div><div class="exerciseControls"><button class="exerciseExpand" type="button" onclick="event.stopPropagation();toggleExerciseCard(${e})">EXPAND</button><select class=week onclick="event.stopPropagation()" onchange="setExerciseWeek(${e},this.value)">${st.stickWeek?`<option value="stick" selected>Stick Week</option>`:[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n==w?'selected':''}>Week ${n}</option>`).join("")}</select>${zagWeightToolsHTML(ex,e)}<button class="btn editMain" onclick="event.stopPropagation();chooseExtraForMain(${e})">Edit</button></div></div><div class=exerciseBody><table><tr><th>Set</th><th>%</th><th>Target<br>Weight</th><th>Target<br>Reps</th><th>Actual<br>Weight</th><th>Actual<br>Reps</th><th>Quick</th></tr>`;
+ts.forEach((t,i)=>{let key=k(ex,i,occ),v=st.draft[key]||{},prev=previousSets[i]||{},prevKg=Number.isFinite(Number(prev.kg))&&prev.kg!==undefined?String(kgToDisplay(prev.kg)):"",prevReps=Number.isFinite(Number(prev.reps))&&prev.reps!==undefined?String(prev.reps):"",wPh=zagStackPlaceholder(ex,t,prevKg),stick=st.stickWeek,workStart=stick?4:5,setLabel=t.backoff?"B"+(i-8):(i<workStart?"W"+(i+1):i-workStart+1),pct=t.backoff?"":(Math.round(t.p*1000)/10+"%");s+=`<tr><td>${setLabel}</td><td>${pct}</td><td>${t.backoff?"":kgToDisplay(t.kg)}</td><td>${t.backoff?"":t.r}</td><td><input class="cell zagPreviousInput" onpointerdown="if(event.pointerType==='touch'&&this.value===''&&this.dataset.zagPrevious)event.preventDefault()" type=number inputmode=decimal aria-label="Actual weight; double tap to use previous session weight" placeholder="${wPh}" data-zag-previous="${wPh}" ondblclick="zagPreviousMouse(event,this)" ontouchstart="zagPreviousStart(event,this)" ontouchend="zagPreviousTouch(event,this)" value="${v.kg===undefined||v.kg===""?"":kgToDisplay(v.kg)}" oninput="zagUpdateSetButton(this)" onchange="field('${esc(q(key))}','kg',this.value)"></td><td><input class="cell zagPreviousInput" onpointerdown="if(event.pointerType==='touch'&&this.value===''&&this.dataset.zagPrevious)event.preventDefault()" type=number inputmode=decimal min="0.5" step="0.5" aria-label="Actual reps; double tap to use previous session reps" placeholder="${prevReps}" data-zag-previous="${prevReps}" ondblclick="zagPreviousMouse(event,this)" ontouchstart="zagPreviousStart(event,this)" ontouchend="zagPreviousTouch(event,this)" value="${v.r??""}" oninput="zagUpdateSetButton(this)" onchange="field('${esc(q(key))}','r',this.value)"></td><td><button class="fist ${v.done||(v.kg!==undefined&&v.kg!==''&&v.r!==undefined&&v.r!=='')?'done':''}" onclick="one(${e},${i},this)">&nbsp;</button></td></tr>`});s+=`</table><div class=exerciseBottomActions><button class=exComplete onclick="completeExercise(${e})"><img class=flameimg src="assets/images/asset-017-67cca83dc4cc.png"><span>NEXT EXERCISE</span></button><button class=allSetsBtn onclick="fillAllSets(${e})" aria-label="Fill all sets"><span>ALL</span><span class=allSetsFist></span></button></div></div></section>`});
 s+=`<button class=finish onclick=finish()>✓ FINISH WORKOUT</button><section id=workoutExtras class="extras collapsed"><div class=extrasTitleRow onclick=toggleExtrasCard()><h2>Extras / Replacements</h2><span class=exerciseChevron>⌄</span></div><div class=extrasBody>${extras.map(x=>`<div class=extra><span>${esc(x)}</span><input class=cell type=number value="${st.max[x]?kgToDisplay(st.max[x]):""}" placeholder="Max (${weightUnit()})" onchange="zagSetMax('${esc(q(x))}',this.value)"><button class=btn onclick="openSwap('${esc(q(x))}')">Swap</button></div>`).join("")}<button class=btn style="margin-top:6px" onclick=addEx()>+ Add Exercise</button></div></section>`;document.getElementById("screen").innerHTML=s;zagRestoreWorkoutPanels()}
 
 function expandWeekLabels(sel){if(!sel||st.stickWeek)return;Array.from(sel.options).forEach(o=>{if(/^\d+$/.test(o.value))o.textContent='Week '+o.value})}
@@ -1305,6 +1305,129 @@ function field(key,f,v){
  if(v==='')st.draft[key].done=false;
  save();
 }
+// ----- Weight-stack camera: photograph a machine's stack once, then every set snaps to a real plate -----
+// Saved per exercise as kilograms: st.stacks[exercise] = {kg:[...], unit:'kg'|'lb', values:[as printed], at}.
+const ZAG_LB_PER_KG=2.20462262185;
+function zagStacks(){if(!st.stacks||typeof st.stacks!=='object')st.stacks={};return st.stacks}
+function zagStackFor(ex){const s=zagStacks()[ex];return s&&Array.isArray(s.kg)&&s.kg.length?s:null}
+function zagHasStack(ex){return !!zagStackFor(ex)}
+// Nearest plate on the stack (ties go to the lighter plate). No stack: the weight is unchanged.
+function zagStackNearestKg(ex,kg){
+ const s=zagStackFor(ex),n=Number(kg);if(!s||kg===''||kg==null||!Number.isFinite(n))return kg;
+ let best=s.kg[0];for(const v of s.kg){if(Math.abs(v-n)<Math.abs(best-n)-1e-9)best=v}
+ return best;
+}
+// ----- Rounding buttons (for plates and dumbbells), per exercise, matching the unit in use ------------
+// kg: 2 (2 kg dumbbells) · 2.5 · 5      lb: 2.5 · 5 (5 lb dumbbells / plate jumps) · 10
+// Switching units keeps the usual equivalent: kg 2 or 2.5 <-> lb 5, kg 5 <-> lb 10, lb 2.5 -> kg 2.5.
+const ZAG_ROUND_BUTTONS={kg:[2,2.5,5],lb:[2.5,5,10]};
+const ZAG_ROUND_TO_LB={2:5,2.5:5,5:10},ZAG_ROUND_TO_KG={2.5:2.5,5:2.5,10:5};
+function zagRoundSteps(){if(!st.roundSteps||typeof st.roundSteps!=='object')st.roundSteps={};return st.roundSteps}
+function zagRoundStep(ex){
+ const u=weightUnit(),rec=zagRoundSteps()[ex];if(rec==null)return 0;
+ const r=(typeof rec==='object')?rec:{kg:Number(rec)};
+ const v=Number(r[u]);if(ZAG_ROUND_BUTTONS[u].indexOf(v)>=0)return v;
+ const other=u==='kg'?'lb':'kg',o=Number(r[other]);
+ const mapped=u==='lb'?ZAG_ROUND_TO_LB[o]:ZAG_ROUND_TO_KG[o];return mapped||0;
+}
+function zagRoundToStepKg(kg,step){
+ const n=Number(kg);if(!step||kg===''||kg==null||!Number.isFinite(n))return kg;
+ // Round in the unit shown (e.g. 2.5 kg or 5 lb), to the nearest step; halfway goes to the lighter weight.
+ const shown=weightUnit()==='lb'?n*ZAG_LB_PER_KG:n,q=shown/step,lower=Math.floor(q+1e-9),r=(q-lower>0.5+1e-9?lower+1:lower)*step;
+ const out=weightUnit()==='lb'?r/ZAG_LB_PER_KG:r;return Math.round(out*1000)/1000;
+}
+function zagToggleRoundStep(e,step){
+ const ex=zagEffectiveMains()[e];if(ex===undefined)return;
+ const s=zagRoundSteps(),u=weightUnit();
+ if(zagRoundStep(ex)===step)delete s[ex];
+ else s[ex]=u==='kg'?{kg:step,lb:ZAG_ROUND_TO_LB[step]}:{lb:step,kg:ZAG_ROUND_TO_KG[step]};
+ save();const open=!document.getElementById('exercise-'+e)?.classList.contains('collapsed');workout();
+ if(open){const card=document.getElementById('exercise-'+e);if(card){card.classList.remove('collapsed');const b=card.querySelector('.exerciseExpand');if(b)b.textContent='COLLAPSE'}}
+}
+// The weight a set is filled with: 2.5/5 rounding if switched on, otherwise the nearest stack plate, otherwise unchanged.
+function zagStackFillKg(ex,kg){const step=zagRoundStep(ex);return step?zagRoundToStepKg(kg,step):zagStackNearestKg(ex,kg)}
+// Grey hint in the Actual Weight box: the rounded / nearest-plate weight, otherwise last session's weight.
+function zagStackPlaceholder(ex,t,prevKg){if(!t||t.backoff||(!zagStackFor(ex)&&!zagRoundStep(ex)))return prevKg;return String(kgToDisplay(zagStackFillKg(ex,t.kg)))}
+function zagWeightToolsHTML(ex,e){const step=zagRoundStep(ex);return '<span class=zagWeightTools><button type="button" class="zagStackBtn'+(zagHasStack(ex)&&!step?' on':'')+'" onclick="event.stopPropagation();zagStackMenu('+e+')" aria-label="Weight stack camera">📷</button>'+ZAG_ROUND_BUTTONS[weightUnit()].map(function(v){return '<button type="button" class="zagStepBtn'+(step===v?' on':'')+'" onclick="event.stopPropagation();zagToggleRoundStep('+e+','+v+')" aria-label="Round to nearest '+v+' '+weightUnit()+'">'+v+'</button>'}).join('')+'</span>'}
+function zagFormatStackNumber(v){return String(Math.round(Number(v)*100)/100)}
+// Turn recognised text into stack numbers. Units: numbers marked kg/lb (OCR often reads "lb" as "Ib"/"1b");
+// a stack showing both keeps the app's unit; no unit shown -> the app's unit.
+function zagParseStackText(items,appUnit){
+ const tagged={kg:[],lb:[]},untagged=[];let hintKg=0,hintLb=0;
+ (items||[]).forEach(function(it){
+  const text=String(it&&it.text!==undefined?it.text:it||'').toLowerCase().replace(/(\d)o/g,function(_,d){return d+'0'}).replace(/o(\d)/g,function(_,d){return '0'+d});
+  if(/\bkgs?\b/.test(text))hintKg++;
+  if(/\b(lbs?|ibs?|1bs?|pounds?)\b/.test(text))hintLb++;
+  // Whole numbers only: "2024" is not read as 202 + 4.
+  const re=/(^|[^\d.,])(\d{1,3}(?:[.,]\d{1,2})?)(?![\d.,]?\d)\s*(kgs?|lbs?|ibs?|1bs?)?/g;let m;
+  while((m=re.exec(text))){
+   const v=Number(m[2].replace(',','.'));if(!Number.isFinite(v)||v<0.5||v>500)continue;
+   const u=m[3]?(/^k/.test(m[3])?'kg':'lb'):'';
+   if(u)tagged[u].push(v);else untagged.push(v);
+  }
+ });
+ let unit;
+ if(tagged.kg.length&&tagged.lb.length)unit=appUnit;
+ else if(tagged.kg.length)unit='kg';
+ else if(tagged.lb.length)unit='lb';
+ else if(hintKg&&!hintLb)unit='kg';
+ else if(hintLb&&!hintKg)unit='lb';
+ else unit=appUnit;
+ let values=tagged[unit].length?tagged[unit]:untagged;
+ if(!values.length)values=untagged.concat(tagged.kg,tagged.lb);
+ values=[...new Set(values.map(function(v){return Math.round(v*100)/100}))].sort(function(a,b){return a-b});
+ return {unit:unit,values:values,both:!!(tagged.kg.length&&tagged.lb.length)};
+}
+function zagStackScanner(){try{return (typeof zagIsNativeIOS==='function'&&zagIsNativeIOS()&&window.ZagNativePlugins&&window.ZagNativePlugins.ZagStackScan)||null}catch(_){return null}}
+function zagStackMenu(e){
+ const ex=zagEffectiveMains()[e];if(ex===undefined)return;
+ const s=zagStackFor(ex),cam=!!zagStackScanner(),step=zagRoundStep(ex);
+ const list=s?'<div class=note style="margin:6px 0 10px;line-height:1.6">Saved stack ('+esc(s.unit)+'): <b style="color:#fff">'+esc(s.values.map(zagFormatStackNumber).join(', '))+'</b><br>'+(step?'Rounding to '+step+' is on for this exercise, so it is used instead. Tap '+step+' again to use the stack.':'Each set\'s weight snaps to the nearest of these plates.')+'</div>':'<div class=note style="margin:6px 0 10px;line-height:1.6">Take a photo of this machine\'s weight stack. Zag Science reads the plate numbers (kg or lb) and, from then on, fills each set with the nearest plate. You only need to do this once per machine. The photo is not saved.</div>';
+ modal('Weight stack · '+esc(ex),list
+  +(cam?'<button class=pick onclick="zagStackScan('+e+',\'camera\')">📷 '+(s?'Retake photo':'Take photo of stack')+'</button><button class=btn style="width:100%;margin-top:8px" onclick="zagStackScan('+e+',\'library\')">Choose a photo</button>':'')
+  +'<button class=btn style="width:100%;margin-top:8px" onclick="zagStackEditor('+e+')">'+(s?'Edit numbers':'Type the numbers instead')+'</button>'
+  +(s?'<button class="btn danger" style="width:100%;margin-top:8px" onclick="zagStackRemove('+e+')">Remove stack</button>':''));
+}
+async function zagStackScan(e,source){
+ const p=zagStackScanner();if(!p)return zagStackEditor(e);
+ closeModal();
+ let r;
+ try{r=await p.scan({source:source||'camera'})}catch(err){modal('Weight stack','<div class=note>'+esc(err&&err.message||'Could not open the camera.')+'</div><button class=pick onclick="closeModal()">OK</button>');return}
+ if(!r||r.cancelled)return;
+ const parsed=zagParseStackText(r.items||[],weightUnit());
+ zagStackEditor(e,parsed);
+}
+function zagStackEditor(e,parsed){
+ const ex=zagEffectiveMains()[e];if(ex===undefined)return;
+ const s=zagStackFor(ex);
+ const unit=parsed?parsed.unit:(s?s.unit:weightUnit());
+ const values=parsed?parsed.values:(s?s.values:[]);
+ window.zagStackEditUnit=unit;
+ const intro=parsed?(values.length?'Check the numbers read from your photo. Fix any that are wrong, add any that are missing, then save.'+(parsed.both?' The stack shows both kg and lb, so the '+esc(unit)+' numbers were used.':''):'No numbers could be read from that photo. Try again closer, straight-on and well lit, or type them below.'):'Type the weights printed on the stack, separated by commas.';
+ modal('Weight stack · '+esc(ex),'<div class=note style="margin:4px 0 8px;line-height:1.5">'+intro+'</div><textarea id=zagStackValues class=cell style="width:100%;min-height:84px;font-size:16px;padding:10px;text-align:left" placeholder="e.g. 5, 10, 15, 20">'+esc(values.map(zagFormatStackNumber).join(', '))+'</textarea><div class=note style="margin:10px 0 4px">These numbers are in:</div><div style="display:flex;gap:8px"><button id=zagStackUnitKg class="btn'+(unit==='kg'?' sel':'')+'" style="flex:1" onclick="zagStackSetUnit(\'kg\')">kg</button><button id=zagStackUnitLb class="btn'+(unit==='lb'?' sel':'')+'" style="flex:1" onclick="zagStackSetUnit(\'lb\')">lb</button></div>'+(unit!==weightUnit()?'<div class=note id=zagStackConvertNote style="margin-top:6px">Zag Science is set to '+esc(weightUnit())+', so these will be converted.</div>':'<div class=note id=zagStackConvertNote style="margin-top:6px"></div>')+'<button class=pick style="margin-top:12px" onclick="zagStackSave('+e+')">Save stack</button><div id=zagStackMsg class=note></div>');
+}
+function zagStackSetUnit(u){
+ window.zagStackEditUnit=u;
+ document.getElementById('zagStackUnitKg')?.classList.toggle('sel',u==='kg');
+ document.getElementById('zagStackUnitLb')?.classList.toggle('sel',u==='lb');
+ const n=document.getElementById('zagStackConvertNote');if(n)n.textContent=u!==weightUnit()?'Zag Science is set to '+weightUnit()+', so these will be converted.':'';
+}
+function zagStackSave(e){
+ const ex=zagEffectiveMains()[e];if(ex===undefined)return;
+ const unit=window.zagStackEditUnit==='lb'?'lb':'kg';
+ const raw=(document.getElementById('zagStackValues')?.value||'').match(/\d+(?:[.,]\d+)?/g)||[];
+ const values=[...new Set(raw.map(function(x){return Math.round(Number(x.replace(',','.'))*100)/100}).filter(function(v){return Number.isFinite(v)&&v>0&&v<=1000}))].sort(function(a,b){return a-b});
+ const msg=document.getElementById('zagStackMsg');
+ if(values.length<2){if(msg){msg.textContent='Enter at least two weights from the stack.';msg.style.color='#ff7b9b'}return}
+ const kg=values.map(function(v){return Math.round((unit==='lb'?v/ZAG_LB_PER_KG:v)*1000)/1000});
+ zagStacks()[ex]={kg:kg,unit:unit,values:values,at:new Date().toISOString()};delete zagRoundSteps()[ex];
+ save();closeModal();workout();
+ const card=document.getElementById('exercise-'+e);if(card){card.classList.remove('collapsed');const b=card.querySelector('.exerciseExpand');if(b)b.textContent='COLLAPSE'}
+}
+function zagStackRemove(e){
+ const ex=zagEffectiveMains()[e];if(ex===undefined)return;
+ delete zagStacks()[ex];save();closeModal();workout();
+}
 function zagPrepareSetFill(ex,i,planned,row,keyOverride){
  const key=keyOverride||k(ex,i),old=st.draft[key]||{};
  const inputs=row?.querySelectorAll('input.cell');
@@ -1318,7 +1441,7 @@ function zagPrepareSetFill(ex,i,planned,row,keyOverride){
  // Optional back-off sets have no prescribed numbers. Never invent any.
  if((!hasWeight&&(planned.kg===''||planned.kg==null))||
     (!hasReps&&(planned.r===''||planned.r==null)))return {skip:true};
- const kg=hasWeight?displayToKg(enteredWeight):planned.kg;
+ const kg=hasWeight?displayToKg(enteredWeight):zagStackFillKg(ex,planned.kg);
  const reps=hasReps?enteredReps:planned.r;
  if(!zagValidLoggedSet(ex,kg,reps))return {error:true};
  return {key,old,kg,r:reps,weightInput,repsInput,hasWeight,hasReps};
@@ -2063,41 +2186,74 @@ function zagHealthPlugin(){try{return (typeof zagIsNativeIOS==='function'&&zagIs
 function zagHealthSettingHTML(){
  if(!zagHealthPlugin())return '';
  const on=!!st.healthBodyweight;
- return '<div class=settingLine style="margin-top:10px"><div class=grow><b style="font-size:15px">Apple Health</b><div class=note style="margin-top:4px">Use your latest weight from Apple Health (for example from smart scales). Zag Science only reads your weight; it never writes to Health.</div>'+(on&&st.healthBodyweightLast?'<div class=note id=zagHealthLastNote style="margin-top:4px">Last from Health: '+esc(weightText(st.healthBodyweightLast.kg))+' · '+esc(new Date(st.healthBodyweightLast.date).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}))+'</div>':'')+'</div><button class=btn id=zagHealthToggle onclick="zagToggleHealthBodyweight()">'+(on?'On':'Off')+'</button></div>';
+ return '<div class=settingLine style="margin-top:10px"><div class=grow><b style="font-size:15px">Apple Health</b><div class=note style="margin-top:4px">Use your latest weight from Apple Health (for example from smart scales). Zag Science only reads your weight; it never writes to Health.</div>'+(on&&st.healthBodyweightLast?'<div class=note id=zagHealthLastNote style="margin-top:4px">Last from Health: '+esc(weightText(st.healthBodyweightLast.kg))+' · '+esc(new Date(st.healthBodyweightLast.date).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}))+'</div>':'')+'</div><button class=btn id=zagHealthToggle onclick="zagToggleHealthBodyweight()"'+(zagHealthConnecting?' disabled':'')+'>'+(zagHealthConnecting?'Connecting…':(on?'On':'Off'))+'</button></div>';
 }
+// Apple Health calls get a time limit, so the switch can never hang on "connecting".
+function zagHealthTimeout(promise,ms,what){return Promise.race([promise,new Promise(function(_,reject){setTimeout(function(){reject(new Error('Apple Health did not respond ('+what+'). Close and reopen Zag Science, then try again.'))},ms)})])}
+let zagHealthConnecting=false;
+function zagHealthMessage(title,html){modal(title,'<div class=note style="font-size:15px;line-height:1.6">'+html+'</div><button class=pick onclick="closeModal()">OK</button>')}
 async function zagToggleHealthBodyweight(){
- const p=zagHealthPlugin();if(!p)return;
+ const p=zagHealthPlugin();if(!p||zagHealthConnecting)return;
  if(st.healthBodyweight){st.healthBodyweight=false;save();settings();return}
+ zagHealthConnecting=true;
+ const btn=document.getElementById('zagHealthToggle');if(btn){btn.disabled=true;btn.textContent='Connecting…'}
  try{
-  const r=await p.requestBodyweightAccess();
-  if(r&&r.available===false){modal('Apple Health','<div class=note>Apple Health is not available on this device.</div><button class=pick onclick="closeModal()">OK</button>');return}
- }catch(e){modal('Apple Health','<div class=note>'+esc(e.message||'Could not ask for Apple Health access.')+'</div><button class=pick onclick="closeModal()">OK</button>');return}
- st.healthBodyweight=true;save();
- const result=await zagSyncHealthBodyweight(true);
- settings();
- if(result==='updated')modal('Bodyweight updated','<div class=note style="font-size:15px;line-height:1.6">Your bodyweight is now <b style="font-size:20px;color:#fff">'+esc(weightText(st.bodyweightKg))+'</b><br>from Apple Health ('+esc(new Date(st.healthBodyweightLast.date).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}))+').</div><button class=pick onclick="closeModal()">OK</button>');
- else if(result==='older')modal('Apple Health connected','<div class=note>Your weight in Apple Health is older than the one saved in Zag Science, so nothing changed. New weigh-ins in Health will be picked up automatically.</div><button class=pick onclick="closeModal()">OK</button>');
- else modal('Apple Health connected','<div class=note>No weight was found in Apple Health yet. If you have weighed yourself in Health, check that Zag Science is allowed to read Weight: Settings → Health → Data Access & Devices → Zag Science.</div><button class=pick onclick="closeModal()">OK</button>');
+  let r;
+  try{r=await zagHealthTimeout(p.requestBodyweightAccess(),120000,'permission')}
+  catch(e){zagHealthMessage('Apple Health',esc(e&&e.message||'Could not ask for Apple Health access.'));return}
+  if(r&&r.available===false){zagHealthMessage('Apple Health','Apple Health is not available on this device.');return}
+  st.healthBodyweight=true;save();
+  const result=await zagSyncHealthBodyweight(true);
+  if(result==='updated')zagHealthMessage('Bodyweight updated','Your bodyweight is now <b style="font-size:20px;color:#fff">'+esc(weightText(st.bodyweightKg))+'</b><br>from Apple Health ('+esc(new Date(st.healthBodyweightLast.date).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}))+').');
+  else if(result==='older')zagHealthMessage('Apple Health connected','Your latest weight in Apple Health ('+esc(weightText(st.healthBodyweightLast.kg))+', '+esc(new Date(st.healthBodyweightLast.date).toLocaleDateString('en-GB',{day:'numeric',month:'short'}))+') is older than the one saved in Zag Science, so nothing changed. New weigh-ins in Health will be picked up automatically.');
+  else if(result==='error')zagHealthMessage('Apple Health connected','Zag Science could not read your weight just now'+(zagHealthLastError?': '+esc(zagHealthLastError):'')+'. It will try again next time you open the app.');
+  else zagHealthMessage('Apple Health connected','No weight was found in Apple Health yet. If you have weighed yourself in Health, check that Zag Science is allowed to read Weight: Settings → Health → Data Access & Devices → Zag Science.');
+ }finally{zagHealthConnecting=false;try{settings()}catch(_){}}
 }
-let zagHealthSyncing=false;
+let zagHealthSyncing=false,zagHealthLastError='';
 async function zagSyncHealthBodyweight(force){
  const p=zagHealthPlugin();if(!p||!st.healthBodyweight||zagHealthSyncing)return 'off';
  zagHealthSyncing=true;
  try{
-  const r=await p.latestBodyweight();
+  zagHealthLastError='';
+  const r=await zagHealthTimeout(p.latestBodyweight(),20000,'reading weight');
   if(!r||!r.found)return 'none';
   const kg=Math.round(Number(r.kg)*1000)/1000,when=new Date(r.date);
   if(!Number.isFinite(kg)||kg<=0||kg>500||!Number.isFinite(when.getTime()))return 'none';
   st.healthBodyweightLast={kg:kg,date:when.toISOString()};
   const log=zagBodyweightLog(),latest=log.reduce(function(m,x){const t=new Date(x.at).getTime();return Number.isFinite(t)&&t>m?t:m},0);
   if(when.getTime()<=latest){save();return 'older'}
+  // Found automatically (app opened / came back): ask first. Already answered "No" to this weigh-in? Stay quiet.
+  if(!force){
+   if(st.healthIgnoredAt&&st.healthIgnoredAt===when.toISOString()){save();return 'ignored'}
+   save();zagAskHealthWeight(kg,when);return 'asked';
+  }
+  zagApplyHealthWeight(kg,when);
+  return 'updated';
+ }catch(e){console.warn('Apple Health bodyweight read failed',e);zagHealthLastError=String(e&&e.message||e);return 'error'}
+ finally{zagHealthSyncing=false}
+}
+function zagApplyHealthWeight(kg,when){
+  zagBodyweightLog();
   st.bodyweightKg=kg;zagLogBodyweight(kg,when);
   st.bodyweightReminderAnchor=when.getTime();st.bodyweightReminderLastShown=0;save();
   try{zagRescheduleNative().catch(console.warn)}catch(_){}
   try{zagSyncBodyweightProfile()}catch(_){}
-  return 'updated';
- }catch(e){console.warn('Apple Health bodyweight read failed',e);return 'error'}
- finally{zagHealthSyncing=false}
+}
+// "New weight found in Apple Health: 88 kg (Tue 2 Dec). Use it?" Shown when nothing else is on screen.
+function zagAskHealthWeight(kg,when){
+ if(window.zagPendingHealthWeight&&window.zagPendingHealthWeight.at===when.toISOString()&&document.querySelector('#modalRoot .modal'))return;
+ const show=function(){
+  if(document.querySelector('#modalRoot .modal')||document.querySelector('.streakOverlay')||document.getElementById('zagAccountRoot')||document.getElementById('zagProOverlay')?.classList.contains('open')){setTimeout(show,1500);return}
+  window.zagPendingHealthWeight={kg:kg,at:when.toISOString()};
+  modal('New weight from Apple Health','<div class=note style="font-size:15px;line-height:1.6">Apple Health has a new weigh-in:<br><b style="font-size:22px;color:#fff">'+esc(weightText(kg))+'</b><br>'+esc(when.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}))+' at '+esc(when.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}))+'<br><br>Your current bodyweight in Zag Science is '+esc(weightText(st.bodyweightKg))+'. Use the new weight?</div><button class=pick onclick="zagAnswerHealthWeight(true)">Yes, use '+esc(weightText(kg))+'</button><button class=btn style="width:100%;margin-top:8px" onclick="zagAnswerHealthWeight(false)">No, keep '+esc(weightText(st.bodyweightKg))+'</button>');
+ };
+ show();
+}
+function zagAnswerHealthWeight(yes){
+ const p=window.zagPendingHealthWeight;window.zagPendingHealthWeight=null;closeModal();if(!p)return;
+ if(yes){zagApplyHealthWeight(p.kg,new Date(p.at));let page='';try{page=sessionStorage.getItem('zagActivePage')||''}catch(_){}if(page==='settings')settings();modal('Bodyweight saved','<div class=note style="font-size:15px;line-height:1.6">Your bodyweight is now <b style="font-size:20px;color:#fff">'+esc(weightText(st.bodyweightKg))+'</b> (from Apple Health).</div><button class=pick onclick="closeModal()">OK</button>')}
+ else{st.healthIgnoredAt=p.at;save()}
 }
 // Check Health when the app opens and each time it comes back to the front.
 setTimeout(function(){zagSyncHealthBodyweight(false).then(function(r){if(r==='updated'){let page='';try{page=sessionStorage.getItem('zagActivePage')||''}catch(_){}if(page==='settings')settings()}})},2500);
