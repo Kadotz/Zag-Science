@@ -262,7 +262,7 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     // No photo text found
     await page.evaluate(() => { window.__scan = { cancelled: false, items: [{ text: 'TECHNOGYM' }] }; });
     await page.evaluate(() => zagStackScan(0, 'library')); await page.waitForTimeout(150);
-    ok(await page.evaluate(() => /No numbers could be read/.test(document.getElementById('modalRoot').textContent) && window.__scanSource === 'library'), 'unreadable photo explained; can choose a photo instead');
+    ok(await page.evaluate(() => /No plate numbers could be read/.test(document.getElementById('modalRoot').textContent) && window.__scanSource === 'library'), 'unreadable photo explained; can choose a photo instead');
     ok(errors.length === 0, 'no script errors (stack camera)', errors);
     const rb = fs.readFileSync(path.join(root, 'native-widget/install.rb'), 'utf8');
     ok(/ZagStackScanPlugin/.test(rb) && /NSCameraUsageDescription/.test(rb) && fs.existsSync(path.join(root, 'native-widget/ZagStackScanPlugin.swift')), 'iOS build adds the scanner and camera permission text');
@@ -350,6 +350,35 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     ok(merge.fly === 124 && merge.row === 999, 'first sync: an older cloud PB never lowers the phone; a stronger cloud PB is kept', merge);
     // Parse returns the raw text for the check screen
     ok(await page.evaluate(() => /7 · 100/.test(zagParseStackText([{ text: '7' }, { text: '100' }], 'kg').raw)), 'the check screen can show what the camera read');
+    // Stack photos read with positions (modelled on real stacks): gaps, misreads, dual kg/lb, 1-2-3 tape, no numbers
+    const sp = await page.evaluate(() => {
+      const it = (text, x, y, h, nums) => ({ text, x, y, h, confidence: 0.9, numbers: nums || [] }), n = (text, x, y, h) => ({ text, x, y, h });
+      const dual = (hideKg, extra) => { const rows = [[20,9,.23],[35,16,.32],[50,23,.39],[65,30,.46],[80,36,.53],[95,43,.60],[110,50,.66],[125,57,.72],[140,64,.77],[155,71,.82],[170,77,.87]], out = [];
+        rows.forEach(([lb, kg, y], i) => { const h = .025 - i * .001, nums = [n(lb === 110 ? '11O' : String(lb), .43 + i * .002, y, h)]; if (!hideKg.includes(kg)) nums.push(n(String(kg), .565 - i * .001, y, h));
+          out.push(it(nums.map(z => z.text).join(' '), .5, y, h, nums), it('LB. KG.', .5, y + h * .9, h * .4)); });
+        return out.concat(extra || []); };
+      const kgStack = []; for (let v = 5, i = 0; v <= 100; v += 5, i++) { if (v === 95) continue; const y = .17 + i * .024, x = .41 + i * .0015; kgStack.push(v === 50 ? it('S0KG', x, y, .012, [n('0', x, y, .012)]) : it(v + 'KG', x, y, .012, [n(String(v), x - .005, y, .012)])); }
+      kgStack.push(it('CAUTION', .2, .3, .02));
+      const tape = [it('Triceps Pectoralis Group', .4, .03, .02), it('CYBEX 1500-9', .45, .93, .01, [n('1500', .45, .93, .01)])];
+      for (let v = 1; v <= 19; v++) { if ([3, 10, 11, 15, 16].includes(v)) continue; const t = v === 17 ? '13' : String(v), y = .14 + (v - 1) * .042, x = .29 + (v - 1) * .005; tape.push(it(t, x, y, .02, [n(t, x, y, .02)])); }
+      const sn = []; [5,10,15,20,25,30,35,40,45,50,60,65,70,75,80,85,90].forEach(v => { const i = v / 5 - 1, y = .19 + i * .039, x = .39 + i * .0015; sn.push(it(v === 5 ? '5kg' : String(v), x, y, .015, [n(String(v), x, y, .015)])); });
+      sn.push(it('S/N 105440', .47, .93, .012, [n('105440', .5, .93, .012)]), it('SM11 - Free Std Adj Pulley', .47, .91, .01, [n('11', .4, .91, .01)]));
+      const none = [it('CAUTION', .2, .27, .03), it('Keep away from moving parts.', .2, .3, .01), it('400000216', .25, .34, .006, [n('400000216', .25, .34, .006)])];
+      const j = r => ({ unit: r.unit, values: r.values.join(','), filled: (r.filled || []).join(','), both: r.both, numbered: r.numbered });
+      return { dualKg: j(zagParseStackText(dual([36], [it('7', .6, .535, .02, [n('7', .6, .535, .02)])]), 'kg')), dualLb: j(zagParseStackText(dual([36]), 'lb')),
+        dualHidden: j(zagParseStackText(dual([9, 16, 23, 36, 43, 57, 64, 71]), 'kg')), kgStack: j(zagParseStackText(kgStack, 'lb')), tape: j(zagParseStackText(tape, 'kg')),
+        sn: j(zagParseStackText(sn, 'kg')), none: j(zagParseStackText(none, 'kg')) };
+    });
+    ok(sp.dualKg.unit === 'kg' && sp.dualKg.both && sp.dualKg.values === '9,16,23,30,36,43,50,57,64,71,77' && sp.dualKg.filled === '36', 'kg + lb stack in kg: kg side used, a covered 36 filled in from the lb side, stray 7 ignored', sp.dualKg);
+    ok(sp.dualLb.unit === 'lb' && sp.dualLb.values === '20,35,50,65,80,95,110,125,140,155,170', 'kg + lb stack in lb: lb side used, "11O" read as 110', sp.dualLb);
+    ok(sp.dualHidden.values.split(',').length === 11 && sp.dualHidden.values.startsWith('9,16,23,30'), 'mostly unreadable kg side: worked out from the lb side', sp.dualHidden);
+    ok(sp.kgStack.unit === 'kg' && sp.kgStack.values === Array.from({ length: 20 }, (_, i) => (i + 1) * 5).join(',') && sp.kgStack.filled === '50,95', 'kg-labelled stack: rubbed-out 95 and misread 50 filled in by the 5 kg step', sp.kgStack);
+    ok(sp.tape.numbered && sp.tape.values === Array.from({ length: 19 }, (_, i) => i + 1).join(','), 'handwritten 1, 2, 3... tape: gaps filled, misread 13 ignored, numbered 1-19', sp.tape);
+    ok(sp.sn.values === '5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90' && sp.sn.unit === 'kg', 'missing 55 filled; serial and model numbers ignored', sp.sn);
+    ok(sp.none.values === '', 'stack with no numbers: nothing invented', sp.none);
+    const numbered = await page.evaluate(() => { zagStackEditor(0, { unit: 'kg', values: [], both: false, raw: '', filled: [] }); const intro = document.getElementById('modalRoot').textContent; document.getElementById('zagStackCount').value = '12'; zagStackNumberPlates(); return { intro, v: document.getElementById('zagStackValues').value }; });
+    ok(/how many plates/.test(numbered.intro) && numbered.v === '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12', 'plates without numbers: enter the count and they are numbered 1-12', numbered);
+    await page.evaluate(() => closeModal());
     ok(errors.length === 0, 'no script errors (fixes J)', errors);
     await ctx.close();
   }

@@ -1356,34 +1356,162 @@ function zagStackFillKg(ex,kg){const step=zagRoundStep(ex);return step?zagRoundT
 function zagStackPlaceholder(ex,t,prevKg){if(!t||t.backoff||(!zagStackFor(ex)&&!zagRoundStep(ex)))return prevKg;return String(kgToDisplay(zagStackFillKg(ex,t.kg)))}
 function zagWeightToolsHTML(ex,e){const step=zagRoundStep(ex);return '<span class=zagWeightTools><button type="button" class="zagStackBtn'+(zagHasStack(ex)&&!step?' on':'')+'" onclick="event.stopPropagation();zagStackMenu('+e+')" aria-label="Weight stack camera">📷</button>'+ZAG_ROUND_BUTTONS[weightUnit()].map(function(v){return '<button type="button" class="zagStepBtn'+(step===v?' on':'')+'" onclick="event.stopPropagation();zagToggleRoundStep('+e+','+v+')" aria-label="Round to nearest '+v+' '+weightUnit()+'">'+v+'</button>'}).join('')+'</span>'}
 function zagFormatStackNumber(v){return String(Math.round(Number(v)*100)/100)}
-// Turn recognised text into stack numbers. Units: numbers marked kg/lb (OCR often reads "lb" as "Ib"/"1b");
-// a stack showing both keeps the app's unit; no unit shown -> the app's unit.
-function zagParseStackText(items,appUnit){
- const tagged={kg:[],lb:[]},untagged=[];let hintKg=0,hintLb=0;
- (items||[]).forEach(function(it){
-  const text=String(it&&it.text!==undefined?it.text:it||'').toLowerCase().replace(/(\d)o/g,function(_,d){return d+'0'}).replace(/o(\d)/g,function(_,d){return '0'+d});
-  if(/\bkgs?\b/.test(text))hintKg++;
-  if(/\b(lbs?|ibs?|1bs?|pounds?)\b/.test(text))hintLb++;
-  // Whole numbers only: "2024" is not read as 202 + 4.
-  const re=/(^|[^\d.,])(\d{1,3}(?:[.,]\d{1,2})?)(?![\d.,]?\d)\s*(kgs?|lbs?|ibs?|1bs?)?/g;let m;
-  while((m=re.exec(text))){
-   const v=Number(m[2].replace(',','.'));if(!Number.isFinite(v)||v<0.5||v>500)continue;
-   const u=m[3]?(/^k/.test(m[3])?'kg':'lb'):'';
-   if(u)tagged[u].push(v);else untagged.push(v);
+// ----- Reading a stack photo -------------------------------------------------------------------------
+// The camera returns each piece of text with its position (x, y from the top-left, h = height, all 0-1),
+// and each number inside it with its own position. From that we:
+//  1. keep plate-sized numbers (no words like "CAUTION", serial numbers or model codes),
+//  2. group them into columns (a dual label has a lb column and a kg column),
+//  3. keep, top to bottom, the longest run that only goes up (drops stray or misread numbers),
+//  4. work out the step between plates and fill in rubbed-out or unreadable numbers,
+//  5. on a kg + lb stack use the side matching the app's unit (kg is the smaller number).
+// Plates numbered 1, 2, 3... come out as 1, 2, 3...; plates with no numbers are numbered in the editor.
+function zagStackClean(text){
+ return String(text||'').toLowerCase()
+  .replace(/(\d)[o](?=\d|\b)/g,function(_,d){return d+'0'}).replace(/\bo(?=\d)/g,'0')
+  .replace(/(^|[^a-z])[li|](?=\d)/g,function(_,p){return p+'1'}).replace(/(\d)[li|](?=\d)/g,function(_,d){return d+'1'})
+  .replace(/(\d)[s](?=\d)/g,function(_,d){return d+'5'});
+}
+function zagStackTokens(items){
+ const toks=[],units=[];
+ (items||[]).forEach(function(it,idx){
+  const text=String(it&&it.text!==undefined?it.text:it||''),low=zagStackClean(text);
+  const x=Number(it&&it.x),y=Number(it&&it.y),h=Number(it&&it.h)>0?Number(it.h):0.02,pos=Number.isFinite(x)&&Number.isFinite(y);
+  const kgW=/kgs?\b|\bk9s?\b|kilos?|kilograms?/.test(low),lbW=/(\d|\b)(lbs?|ibs?|1bs?)\b|pounds?/.test(low);
+  if(kgW||lbW)units.push({u:kgW&&!lbW?'kg':(lbW&&!kgW?'lb':''),x:x,y:y,h:h,pos:pos});
+  // Words other than kg / lb mean this isn't a plate label ("CAUTION", "S/N 105440", "SM11").
+  const letters=low.replace(/kilograms?|kilos?|pounds?|kgs?|k9s?|lbs?|ibs?|1bs?/g,'').replace(/[^a-z]/g,'');
+  if(letters.length>=2)return;
+  const nums=Array.isArray(it&&it.numbers)&&it.numbers.length?it.numbers:null;
+  const re=/(^|[^\d.,])(\d{1,3}(?:[.,]\d{1,2})?)(?![\d.,]?\d)\s*(kgs?|k9s?|lbs?|ibs?|1bs?)?/g;let m;
+  if(nums){
+   nums.forEach(function(n){
+    const t=zagStackClean(n&&n.text);const mm=/^\D*(\d{1,3}(?:[.,]\d{1,2})?)\D*$/.exec(t);if(!mm)return;
+    const v=Number(mm[1].replace(',','.'));if(!Number.isFinite(v)||v<0.5||v>500)return;
+    const after=low.slice(low.indexOf(mm[1])+mm[1].length);const tag=/^\s*(kgs?|k9s?)\b/.test(after)?'kg':(/^\s*(lbs?|ibs?|1bs?)\b/.test(after)?'lb':'');
+    const nx=Number(n.x),ny=Number(n.y);
+    toks.push({v:v,x:Number.isFinite(nx)?nx:x,y:Number.isFinite(ny)?ny:y,h:Number(n.h)>0?Number(n.h):h,c:Number(it.confidence)||0.5,tag:tag,pos:pos,i:idx});
+   });
+  }else{
+   let k=0;
+   while((m=re.exec(low))){
+    const v=Number(m[2].replace(',','.'));if(!Number.isFinite(v)||v<0.5||v>500)continue;
+    const tag=m[3]?(/^k/.test(m[3])?'kg':'lb'):'';
+    toks.push({v:v,x:pos?x+k*0.001:(tag==='kg'?0.2:(tag==='lb'?0.8:0.5)),y:pos?y:idx*0.05,h:h,c:Number(it&&it.confidence)||0.5,tag:tag,pos:pos,i:idx});k++;
+   }
   }
  });
- let unit;
- if(tagged.kg.length&&tagged.lb.length)unit=appUnit;
- else if(tagged.kg.length)unit='kg';
- else if(tagged.lb.length)unit='lb';
- else if(hintKg&&!hintLb)unit='kg';
- else if(hintLb&&!hintKg)unit='lb';
- else unit=appUnit;
- let values=tagged[unit].length?tagged[unit]:untagged;
- if(!values.length)values=untagged.concat(tagged.kg,tagged.lb);
- values=[...new Set(values.map(function(v){return Math.round(v*100)/100}))].sort(function(a,b){return a-b});
- const raw=(items||[]).map(function(it){return String(it&&it.text!==undefined?it.text:it||'').trim()}).filter(Boolean).join(' · ').slice(0,300);
- return {unit:unit,values:values,both:!!(tagged.kg.length&&tagged.lb.length),raw:raw};
+ // The same label read twice (the camera reads the whole photo and then closer-up sections): keep one.
+ const out=[];
+ toks.sort(function(a,b){return b.c-a.c}).forEach(function(t){
+  if(t.pos&&out.some(function(o){return o.pos&&Math.abs(o.x-t.x)<Math.max(o.h,t.h)*0.9&&Math.abs(o.y-t.y)<Math.max(o.h,t.h)*0.7}))return;
+  out.push(t);
+ });
+ // "20 / LB." and "9 / KG." labels: a number takes the unit word right beside or below it.
+ out.forEach(function(t){
+  if(t.tag||!t.pos)return;let best=null,bd=1e9;
+  units.forEach(function(u){if(!u.u||!u.pos)return;const dx=Math.abs(u.x-t.x),dy=u.y-t.y,d=Math.hypot(dx,dy);if(dy>-t.h*0.6&&d<t.h*2.6&&d<bd){bd=d;best=u}});
+  if(best)t.ltag=best.u;
+ });
+ return {toks:out,units:units};
+}
+// Find the plate step that explains the most numbers in a column, using their positions too:
+// each number sits on plate k, its value is about first + k * step, and going down the stack k only
+// goes up (or only down). Plates are at least about a label's height apart, which stops a tiny step
+// (e.g. 5 instead of 15) "explaining" everything. Stray or misread numbers are left out, and plates
+// whose numbers were rubbed out or unreadable are filled in from the step.
+function zagStackFit(col){
+ const t=col.slice().sort(function(a,b){return a.y-b.y}),n=t.length;
+ const ints=t.every(function(x){return Math.abs(x.v-Math.round(x.v))<1e-9});
+ const hAvg=t.reduce(function(s,x){return s+x.h},0)/Math.max(1,n);
+ const one=function(){return {toks:t.slice(0,1),values:n?[t[0].v]:[],filled:[],step:0}};
+ if(n<2)return one();
+ let best=null;
+ for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+  if(i===j||t[j].v<=t[i].v)continue;
+  for(let m=1;m<=24;m++){
+   const step=(t[j].v-t[i].v)/m;if(step<(ints?1:0.5)-1e-9)break;
+   const tol=Math.min(Math.max(ints?0.75:0.3,step*0.12),step*0.3),byK={};
+   for(const x of t){const k=Math.round((x.v-t[i].v)/step),r=Math.abs(x.v-(t[i].v+k*step));if(r>tol)continue;if(!byK[k]||r<byK[k].r)byK[k]={x:x,r:r,k:k}}
+   const ks=Object.keys(byK).map(Number).sort(function(a,b){return a-b});if(ks.length<2)continue;
+   const seq=ks.map(function(k){return byK[k]});
+   // Keep the longest run that moves steadily one way down the photo, with room for each plate between.
+   const ok=function(p,q){const dy=Math.abs(q.x.y-p.x.y),g=q.k-p.k,hh=Math.min(p.x.h,q.x.h,hAvg);return g<=6&&Math.max(p.x.h,q.x.h)<=Math.min(p.x.h,q.x.h)*1.8&&dy>=g*hh*0.7&&dy<=g*Math.max(p.x.h,q.x.h,hAvg)*7};
+   let run=[];
+   [1,-1].forEach(function(dir){
+    const L=seq.length,len=new Array(L).fill(1),prev=new Array(L).fill(-1);let bi=0;
+    for(let q=0;q<L;q++){for(let p=0;p<q;p++)if((seq[q].x.y-seq[p].x.y)*dir>0&&ok(seq[p],seq[q])&&len[p]+1>len[q]){len[q]=len[p]+1;prev[q]=p}if(len[q]>len[bi])bi=q}
+    const r=[];for(let q=bi;q>=0;q=prev[q])r.unshift(seq[q]);if(r.length>run.length)run=r;
+   });
+   if(run.length<2)continue;
+   const span=run[run.length-1].k-run[0].k,res=run.reduce(function(s,e){return s+e.r},0);
+   // Most numbers explained; then fewest made-up plates; then the bigger step; then the closest fit.
+   const score=[run.length,-(span+1-run.length),step,-res];
+   const better=!best||score.some(function(v,ix){for(let q=0;q<ix;q++)if(Math.abs(score[q]-best.score[q])>1e-6)return false;return v>best.score[ix]+1e-6});
+   if(better)best={score:score,run:run,step:step,a:t[i].v};
+  }
+ }
+ if(!best)return one();
+ const k0=best.run[0].k,k1=best.run[best.run.length-1].k,read={};best.run.forEach(function(e){read[e.k]=e.x.v});
+ if(k1-k0+1>60)return one();
+ const values=[],filled=[];
+ for(let k=k0;k<=k1;k++){
+  if(read[k]!==undefined){values.push(read[k]);continue}
+  // Between the nearest numbers read above and below (keeps rounded labels like 30, 36, 43 in step).
+  let kp=k-1;while(read[kp]===undefined)kp--;let kn=k+1;while(read[kn]===undefined)kn++;
+  let f=read[kp]+(read[kn]-read[kp])*(k-kp)/(kn-kp);f=ints?Math.round(f):Math.round(f*100)/100;values.push(f);filled.push(f);
+ }
+ return {toks:best.run.map(function(e){return e.x}),values:values,filled:filled,step:best.step};
+}
+function zagParseStackText(items,appUnit){
+ const T=zagStackTokens(items),toks=T.toks;
+ // What the camera saw, for the check screen: the numbers top to bottom, otherwise the text.
+ const seenText=[...new Set((items||[]).map(function(it){return String(it&&it.text!==undefined?it.text:it||'').trim()}).filter(Boolean))];
+ const raw=(toks.length?toks.slice().sort(function(a,b){return a.y-b.y||a.x-b.x}).map(function(t){return zagFormatStackNumber(t.v)}).join(' · '):seenText.join(' · ')).slice(0,300);
+ const unitOf=function(t){return t.tag||t.ltag||''};
+ // Columns by position across the photo.
+ const sorted=toks.slice().sort(function(a,b){return a.x-b.x}),cols=[];
+ sorted.forEach(function(t){const c=cols[cols.length-1];if(c&&t.x-c[c.length-1].x<0.045)c.push(t);else cols.push([t])});
+ const runs=cols.map(function(c){const fit=zagStackFit(c),r=fit.toks;const u={kg:0,lb:0};r.forEach(function(t){const x=unitOf(t);if(x)u[x]++});return {toks:r,fit:fit,all:c,u:u,x:r.reduce(function(s,t){return s+t.x},0)/Math.max(1,r.length)}}).filter(function(r){return r.toks.length>=(r.toks.some(function(t){return t.pos})?3:2)}).sort(function(a,b){return b.toks.length-a.toks.length});
+ const hintKg=T.units.filter(function(u){return u.u==='kg'}).length,hintLb=T.units.filter(function(u){return u.u==='lb'}).length;
+ let unit=appUnit,both=false,vals=[],derived=false;
+ if(!runs.length)return {unit:hintKg&&!hintLb?'kg':(hintLb&&!hintKg?'lb':appUnit),values:[],both:false,raw:raw,filled:[],numbered:false};
+ // Two columns side by side whose numbers line up row by row, about 2.2x apart: a kg + lb label.
+ let pair=null;
+ for(let a=0;a<runs.length&&!pair;a++)for(let b=a+1;b<runs.length&&!pair;b++){
+  const A=runs[a],B=runs[b],ratios=[];
+  A.toks.forEach(function(t){const o=B.toks.find(function(s){return Math.abs(s.y-t.y)<Math.max(s.h,t.h)*1.3});if(o)ratios.push(Math.max(o.v,t.v)/Math.min(o.v,t.v))});
+  ratios.sort(function(x,y){return x-y});const med=ratios[Math.floor(ratios.length/2)];
+  if(ratios.length>=3&&med>1.9&&med<2.6){
+   const avgA=A.toks.reduce(function(s,t){return s+t.v},0)/A.toks.length,avgB=B.toks.reduce(function(s,t){return s+t.v},0)/B.toks.length;
+   pair=avgA<avgB?{kg:A,lb:B}:{kg:B,lb:A};
+  }
+ }
+ // Units written on one side only ("5 kg") with lb on the other: also a pair.
+ if(!pair&&runs.length>=2&&runs[0].toks.length>=2&&runs[1].toks.length>=2){
+  const A=runs[0],B=runs[1];
+  if(A.u.kg>A.u.lb&&B.u.lb>B.u.kg)pair={kg:A,lb:B};else if(A.u.lb>A.u.kg&&B.u.kg>B.u.lb)pair={kg:B,lb:A};
+ }
+ if(pair){
+  both=true;unit=appUnit==='lb'?'lb':'kg';
+  const want=pair[unit],other=pair[unit==='kg'?'lb':'kg'];
+  const fw=want.fit,fo=other.fit;
+  // The other side, converted and rounded the way stacks print it (80 lb -> 36 kg).
+  const conv=fo.values.map(function(x){return unit==='kg'?Math.round(x/ZAG_LB_PER_KG):Math.round(x*ZAG_LB_PER_KG/5)*5});
+  const closest=function(f){let b=null;conv.forEach(function(c){if(Math.abs(c-f)<=1.5&&(b===null||Math.abs(c-f)<Math.abs(b-f)))b=c});return b};
+  if(fw.values.length<fo.values.length){
+   // The other side read more plates: use it converted, keeping the numbers we did read on this side.
+   const read=fw.values.filter(function(v){return fw.filled.indexOf(v)<0});
+   const out=conv.map(function(c){const r=read.find(function(v){return Math.abs(v-c)<=1.5});return r!==undefined?r:c});
+   return {unit:unit,values:[...new Set(out)].sort(function(a,b){return a-b}),both:true,raw:raw,filled:out.filter(function(v){return read.indexOf(v)<0}),numbered:false,derived:true};
+  }
+  const filled=[],values=fw.values.map(function(v){if(fw.filled.indexOf(v)<0)return v;const c=unit==='kg'?closest(v):null;const f=c===null?v:c;filled.push(f);return f});
+  return {unit:unit,values:values,both:true,raw:raw,filled:filled,numbered:false};
+ }
+ const main=runs[0];
+ const u=main.u.kg>main.u.lb?'kg':(main.u.lb>main.u.kg?'lb':(hintKg&&!hintLb?'kg':(hintLb&&!hintKg?'lb':appUnit)));
+ const f=main.fit;
+ const numbered=!main.u.kg&&!main.u.lb&&f.values[0]===1&&f.values.length>=3&&f.values.every(function(x,i){return x===i+1});
+ return {unit:numbered?appUnit:u,values:f.values,both:false,raw:raw,filled:f.filled,numbered:numbered};
 }
 function zagStackScanner(){try{return (typeof zagIsNativeIOS==='function'&&zagIsNativeIOS()&&window.ZagNativePlugins&&window.ZagNativePlugins.ZagStackScan)||null}catch(_){return null}}
 function zagStackMenu(e){
@@ -1398,9 +1526,12 @@ function zagStackMenu(e){
 async function zagStackScan(e,source){
  const p=zagStackScanner();if(!p)return zagStackEditor(e);
  closeModal();
- let r;
- try{r=await p.scan({source:source||'camera'})}catch(err){modal('Weight stack','<div class=note>'+esc(err&&err.message||'Could not open the camera.')+'</div><button class=pick onclick="closeModal()">OK</button>');return}
- if(!r||r.cancelled)return;
+ let r,h=null;
+ // The camera says when it has the photo and is reading it (a few seconds: it reads sections close up).
+ try{h=await p.addListener('reading',function(){modal('Weight stack','<div class=note style="text-align:center;padding:14px 0">Reading the numbers…</div>')})}catch(_){h=null}
+ try{r=await p.scan({source:source||'camera'})}catch(err){try{h&&h.remove()}catch(_){}modal('Weight stack','<div class=note>'+esc(err&&err.message||'Could not open the camera.')+'</div><button class=pick onclick="closeModal()">OK</button>');return}
+ try{h&&h.remove()}catch(_){}
+ if(!r||r.cancelled){closeModal();return}
  const parsed=zagParseStackText(r.items||[],weightUnit());
  zagStackEditor(e,parsed);
 }
@@ -1411,8 +1542,24 @@ function zagStackEditor(e,parsed){
  const values=parsed?parsed.values:(s?s.values:[]);
  window.zagStackEditUnit=unit;
  const seen=parsed&&parsed.raw?'<div class=note style="margin:6px 0 0;font-size:11px;opacity:.75">Read from photo: '+esc(parsed.raw||'nothing')+'</div>':'';
- const intro=parsed?(values.length?'Check the numbers read from your photo. Fix any that are wrong, add any that are missing, then save.'+(parsed.both?' The stack shows both kg and lb, so the '+esc(unit)+' numbers were used.':''):'No numbers could be read from that photo. Try again closer, straight-on and well lit, or type them below.'):'Type the weights printed on the stack, separated by commas.';
- modal('Weight stack · '+esc(ex),'<div class=note style="margin:4px 0 8px;line-height:1.5">'+intro+'</div>'+seen+'<textarea id=zagStackValues class=cell style="width:100%;min-height:84px;font-size:16px;padding:10px;text-align:left" placeholder="e.g. 5, 10, 15, 20">'+esc(values.map(zagFormatStackNumber).join(', '))+'</textarea><div class=note style="margin:10px 0 4px">These numbers are in:</div><div style="display:flex;gap:8px"><button id=zagStackUnitKg class="btn'+(unit==='kg'?' sel':'')+'" style="flex:1" onclick="zagStackSetUnit(\'kg\')">kg</button><button id=zagStackUnitLb class="btn'+(unit==='lb'?' sel':'')+'" style="flex:1" onclick="zagStackSetUnit(\'lb\')">lb</button></div>'+(unit!==weightUnit()?'<div class=note id=zagStackConvertNote style="margin-top:6px">Zag Science is set to '+esc(weightUnit())+', so these will be converted.</div>':'<div class=note id=zagStackConvertNote style="margin-top:6px"></div>')+'<button class=pick style="margin-top:12px" onclick="zagStackSave('+e+')">Save stack</button><div id=zagStackMsg class=note></div>');
+ let intro;
+ if(parsed&&values.length){
+  intro='Check the numbers read from your photo. Fix any that are wrong, add any that are missing, then save.'
+   +(parsed.both?' The stack shows both kg and lb, so the '+esc(unit)+' side was used.':'')
+   +(parsed.numbered?' The plates are numbered 1, 2, 3…, so those numbers are used.':'')
+   +(parsed.filled&&parsed.filled.length?' Filled in from the pattern (rubbed out or unreadable): <b style="color:#fff">'+esc(parsed.filled.map(zagFormatStackNumber).join(', '))+'</b>.':'');
+ }else if(parsed){
+  intro='No plate numbers could be read from that photo. If the plates have no numbers, enter how many plates there are below and they\'ll be numbered 1, 2, 3…. Otherwise try again closer and well lit, or type the numbers.';
+ }else intro='Type the weights printed on the stack, separated by commas.';
+ const count='<div style="display:flex;gap:8px;align-items:center;margin:8px 0 2px"><span class=note style="flex:1;margin:0">No numbers on the plates?</span><input id=zagStackCount class=cell type=number inputmode=numeric min=2 max=60 placeholder="Plates" style="width:76px;font-size:16px;padding:8px"><button class=btn style="white-space:nowrap" onclick="zagStackNumberPlates()">Number 1, 2, 3…</button></div>';
+ modal('Weight stack · '+esc(ex),'<div class=note style="margin:4px 0 8px;line-height:1.5">'+intro+'</div>'+seen+'<textarea id=zagStackValues class=cell style="width:100%;min-height:84px;font-size:16px;padding:10px;text-align:left" placeholder="e.g. 5, 10, 15, 20">'+esc(values.map(zagFormatStackNumber).join(', '))+'</textarea>'+count+'<div class=note style="margin:10px 0 4px">These numbers are in:</div><div style="display:flex;gap:8px"><button id=zagStackUnitKg class="btn'+(unit==='kg'?' sel':'')+'" style="flex:1" onclick="zagStackSetUnit(\'kg\')">kg</button><button id=zagStackUnitLb class="btn'+(unit==='lb'?' sel':'')+'" style="flex:1" onclick="zagStackSetUnit(\'lb\')">lb</button></div>'+(unit!==weightUnit()?'<div class=note id=zagStackConvertNote style="margin-top:6px">Zag Science is set to '+esc(weightUnit())+', so these will be converted.</div>':'<div class=note id=zagStackConvertNote style="margin-top:6px"></div>')+'<button class=pick style="margin-top:12px" onclick="zagStackSave('+e+')">Save stack</button><div id=zagStackMsg class=note></div>');
+}
+// Plates with no numbers: plate 1, 2, 3... (the hole you pin is the number you log).
+function zagStackNumberPlates(){
+ const n=Math.round(Number(document.getElementById('zagStackCount')?.value)),msg=document.getElementById('zagStackMsg');
+ if(!Number.isFinite(n)||n<2||n>60){if(msg){msg.textContent='Enter how many plates are on the stack (2 to 60).';msg.style.color='#ff7b9b'}return}
+ const t=document.getElementById('zagStackValues');if(t)t.value=Array.from({length:n},function(_,i){return i+1}).join(', ');
+ zagStackSetUnit(weightUnit());if(msg)msg.textContent='';
 }
 function zagStackSetUnit(u){
  window.zagStackEditUnit=u;
