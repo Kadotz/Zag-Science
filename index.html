@@ -1263,7 +1263,7 @@ function zagPreviousTouch(event,input){
 function zagPreviousMouse(event,input){
  if(event.detail>=2){event.preventDefault();clearTimeout(input._zagSingleTimer);input._zagSingleTimer=null;input.blur();zagQuickPrevious(input);}
 }
-function workout(){setActiveNav("workout");if(zagDataReady)zagEnsureDaySlots(st);let d=st.days[st.day],mains=zagEffectiveMains(),extras=zagEffectiveExtras(),s=`<div class=top><button class=btn onclick="move(-1)">‹ Back</button><div class=title><div class="zagGuideTitle"><h1>${esc(d[0])}</h1><button type="button" class="zagGuideLaunch" onclick="zagOpenWorkoutGuide()" aria-label="Workout guide"><img src="assets/images/workout-guide-info-icon.png" alt=""></button></div><p>${esc(st.splitName)} • Day ${st.day+1}/${st.days.length}</p></div><button class=btn onclick="move(1)">Next ›</button></div>`;
+function workout(){setActiveNav("workout");if(zagDataReady)zagEnsureDaySlots(st);try{zagAutoFillDayWeights()}catch(e){console.warn("Auto weight fill failed",e)}let d=st.days[st.day],mains=zagEffectiveMains(),extras=zagEffectiveExtras(),s=`<div class=top><button class=btn onclick="move(-1)">‹ Back</button><div class=title><div class="zagGuideTitle"><h1>${esc(d[0])}</h1><button type="button" class="zagGuideLaunch" onclick="zagOpenWorkoutGuide()" aria-label="Workout guide"><img src="assets/images/workout-guide-info-icon.png" alt=""></button></div><p>${esc(st.splitName)} • Day ${st.day+1}/${st.days.length}</p></div><button class=btn onclick="move(1)">Next ›</button></div>`;
 mains.forEach((ex,e)=>{let wk=zagSlotWeek(st.day,e),occ=zagSlotOcc(mains,e),ts=sets(ex,wk),previousSets=zagPreviousSets(ex),w=st.stickWeek?"stick":wk;s+=`<section id="exercise-${e}" class="exercise collapsed"><div class="exerciseTitleRow"><div class=n>${e+1}</div><div class=name>${esc(ex)}</div><div class="titleMaxTop">MAX: ${weightText(st.max[ex]||0)}</div><div class="exerciseControls"><button class="exerciseExpand" type="button" onclick="event.stopPropagation();toggleExerciseCard(${e})">EXPAND</button><select class=week onclick="event.stopPropagation()" onchange="setExerciseWeek(${e},this.value)">${st.stickWeek?`<option value="stick" selected>Stick Week</option>`:[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n==w?'selected':''}>Week ${n}</option>`).join("")}</select>${zagWeightToolsHTML(ex,e)}<button class="btn editMain" onclick="event.stopPropagation();chooseExtraForMain(${e})">Edit</button></div></div><div class=exerciseBody><table><tr><th>Set</th><th>%</th><th>Target<br>Weight</th><th>Target<br>Reps</th><th>Actual<br>Weight</th><th>Actual<br>Reps</th><th>Quick</th></tr>`;
 ts.forEach((t,i)=>{let key=k(ex,i,occ),v=st.draft[key]||{},prev=previousSets[i]||{},prevKg=Number.isFinite(Number(prev.kg))&&prev.kg!==undefined?String(kgToDisplay(prev.kg)):"",prevReps=Number.isFinite(Number(prev.reps))&&prev.reps!==undefined?String(prev.reps):"",wPh=zagStackPlaceholder(ex,t,prevKg),stick=st.stickWeek,workStart=stick?4:5,setLabel=t.backoff?"B"+(i-8):(i<workStart?"W"+(i+1):i-workStart+1),pct=t.backoff?"":(Math.round(t.p*1000)/10+"%");s+=`<tr><td>${setLabel}</td><td>${pct}</td><td>${t.backoff?"":kgToDisplay(t.kg)}</td><td>${t.backoff?"":t.r}</td><td><input class="cell zagPreviousInput" onpointerdown="if(event.pointerType==='touch'&&this.value===''&&this.dataset.zagPrevious)event.preventDefault()" type=number inputmode=decimal aria-label="Actual weight; double tap to use previous session weight" placeholder="${wPh}" data-zag-previous="${wPh}" ondblclick="zagPreviousMouse(event,this)" ontouchstart="zagPreviousStart(event,this)" ontouchend="zagPreviousTouch(event,this)" value="${v.kg===undefined||v.kg===""?"":kgToDisplay(v.kg)}" oninput="zagUpdateSetButton(this)" onchange="field('${esc(q(key))}','kg',this.value)"></td><td><input class="cell zagPreviousInput" onpointerdown="if(event.pointerType==='touch'&&this.value===''&&this.dataset.zagPrevious)event.preventDefault()" type=number inputmode=decimal min="0.5" step="0.5" aria-label="Actual reps; double tap to use previous session reps" placeholder="${prevReps}" data-zag-previous="${prevReps}" ondblclick="zagPreviousMouse(event,this)" ontouchstart="zagPreviousStart(event,this)" ontouchend="zagPreviousTouch(event,this)" value="${v.r??""}" oninput="zagUpdateSetButton(this)" onchange="field('${esc(q(key))}','r',this.value)"></td><td><button class="fist ${v.done||(v.kg!==undefined&&v.kg!==''&&v.r!==undefined&&v.r!=='')?'done':''}" onclick="one(${e},${i},this)">&nbsp;</button></td></tr>`});s+=`</table><div class=exerciseBottomActions><button class=exComplete onclick="completeExercise(${e})"><img class=flameimg src="assets/images/asset-017-67cca83dc4cc.png"><span>NEXT EXERCISE</span></button><button class=allSetsBtn onclick="fillAllSets(${e})" aria-label="Fill all sets"><span>ALL</span><span class=allSetsFist></span></button></div></div></section>`});
 s+=`<button class=finish onclick=finish()>✓ FINISH WORKOUT</button><section id=workoutExtras class="extras collapsed"><div class=extrasTitleRow onclick=toggleExtrasCard()><h2>Extras / Replacements</h2><span class=exerciseChevron>⌄</span></div><div class=extrasBody>${extras.map(x=>`<div class=extra><span>${esc(x)}</span><input class=cell type=number value="${st.max[x]?kgToDisplay(st.max[x]):""}" placeholder="Max (${weightUnit()})" onchange="zagSetMax('${esc(q(x))}',this.value)"><button class=btn onclick="openSwap('${esc(q(x))}')">Swap</button></div>`).join("")}<button class=btn style="margin-top:6px" onclick=addEx()>+ Add Exercise</button></div></section>`;document.getElementById("screen").innerHTML=s;zagRestoreWorkoutPanels()}
@@ -1301,7 +1301,7 @@ function zagUpdateSetButton(input){
 }
 function field(key,f,v){
  st.draft[key]=st.draft[key]||{};
- st.draft[key][f]=v===''?'':(f==='kg'?displayToKg(v):v);
+ st.draft[key][f]=v===''?'':(f==='kg'?displayToKg(v):v);if(f==='kg')delete st.draft[key].kgAuto;
  if(v==='')st.draft[key].done=false;
  save();
 }
@@ -1314,6 +1314,12 @@ function zagHasStack(ex){return !!zagStackFor(ex)}
 // Nearest plate on the stack (ties go to the lighter plate). No stack: the weight is unchanged.
 function zagStackNearestKg(ex,kg){
  const s=zagStackFor(ex),n=Number(kg);if(!s||kg===''||kg==null||!Number.isFinite(n))return kg;
+ const top=s.kg[s.kg.length-1];
+ // Heavier than the whole stack: add-on plates go on top, 2.5 kg at a time (5 lb on a lb stack).
+ if(n>top+1e-9){
+  const inc=s.unit==='lb'?5/ZAG_LB_PER_KG:2.5,q=(n-top)/inc,lower=Math.floor(q+1e-9),steps=(q-lower>0.5+1e-9)?lower+1:lower;
+  return Math.round((top+steps*inc)*1000)/1000;
+ }
  let best=s.kg[0];for(const v of s.kg){if(Math.abs(v-n)<Math.abs(best-n)-1e-9)best=v}
  return best;
 }
@@ -1376,7 +1382,8 @@ function zagParseStackText(items,appUnit){
  let values=tagged[unit].length?tagged[unit]:untagged;
  if(!values.length)values=untagged.concat(tagged.kg,tagged.lb);
  values=[...new Set(values.map(function(v){return Math.round(v*100)/100}))].sort(function(a,b){return a-b});
- return {unit:unit,values:values,both:!!(tagged.kg.length&&tagged.lb.length)};
+ const raw=(items||[]).map(function(it){return String(it&&it.text!==undefined?it.text:it||'').trim()}).filter(Boolean).join(' · ').slice(0,300);
+ return {unit:unit,values:values,both:!!(tagged.kg.length&&tagged.lb.length),raw:raw};
 }
 function zagStackScanner(){try{return (typeof zagIsNativeIOS==='function'&&zagIsNativeIOS()&&window.ZagNativePlugins&&window.ZagNativePlugins.ZagStackScan)||null}catch(_){return null}}
 function zagStackMenu(e){
@@ -1403,8 +1410,9 @@ function zagStackEditor(e,parsed){
  const unit=parsed?parsed.unit:(s?s.unit:weightUnit());
  const values=parsed?parsed.values:(s?s.values:[]);
  window.zagStackEditUnit=unit;
+ const seen=parsed&&parsed.raw?'<div class=note style="margin:6px 0 0;font-size:11px;opacity:.75">Read from photo: '+esc(parsed.raw||'nothing')+'</div>':'';
  const intro=parsed?(values.length?'Check the numbers read from your photo. Fix any that are wrong, add any that are missing, then save.'+(parsed.both?' The stack shows both kg and lb, so the '+esc(unit)+' numbers were used.':''):'No numbers could be read from that photo. Try again closer, straight-on and well lit, or type them below.'):'Type the weights printed on the stack, separated by commas.';
- modal('Weight stack · '+esc(ex),'<div class=note style="margin:4px 0 8px;line-height:1.5">'+intro+'</div><textarea id=zagStackValues class=cell style="width:100%;min-height:84px;font-size:16px;padding:10px;text-align:left" placeholder="e.g. 5, 10, 15, 20">'+esc(values.map(zagFormatStackNumber).join(', '))+'</textarea><div class=note style="margin:10px 0 4px">These numbers are in:</div><div style="display:flex;gap:8px"><button id=zagStackUnitKg class="btn'+(unit==='kg'?' sel':'')+'" style="flex:1" onclick="zagStackSetUnit(\'kg\')">kg</button><button id=zagStackUnitLb class="btn'+(unit==='lb'?' sel':'')+'" style="flex:1" onclick="zagStackSetUnit(\'lb\')">lb</button></div>'+(unit!==weightUnit()?'<div class=note id=zagStackConvertNote style="margin-top:6px">Zag Science is set to '+esc(weightUnit())+', so these will be converted.</div>':'<div class=note id=zagStackConvertNote style="margin-top:6px"></div>')+'<button class=pick style="margin-top:12px" onclick="zagStackSave('+e+')">Save stack</button><div id=zagStackMsg class=note></div>');
+ modal('Weight stack · '+esc(ex),'<div class=note style="margin:4px 0 8px;line-height:1.5">'+intro+'</div>'+seen+'<textarea id=zagStackValues class=cell style="width:100%;min-height:84px;font-size:16px;padding:10px;text-align:left" placeholder="e.g. 5, 10, 15, 20">'+esc(values.map(zagFormatStackNumber).join(', '))+'</textarea><div class=note style="margin:10px 0 4px">These numbers are in:</div><div style="display:flex;gap:8px"><button id=zagStackUnitKg class="btn'+(unit==='kg'?' sel':'')+'" style="flex:1" onclick="zagStackSetUnit(\'kg\')">kg</button><button id=zagStackUnitLb class="btn'+(unit==='lb'?' sel':'')+'" style="flex:1" onclick="zagStackSetUnit(\'lb\')">lb</button></div>'+(unit!==weightUnit()?'<div class=note id=zagStackConvertNote style="margin-top:6px">Zag Science is set to '+esc(weightUnit())+', so these will be converted.</div>':'<div class=note id=zagStackConvertNote style="margin-top:6px"></div>')+'<button class=pick style="margin-top:12px" onclick="zagStackSave('+e+')">Save stack</button><div id=zagStackMsg class=note></div>');
 }
 function zagStackSetUnit(u){
  window.zagStackEditUnit=u;
@@ -1428,6 +1436,77 @@ function zagStackRemove(e){
  const ex=zagEffectiveMains()[e];if(ex===undefined)return;
  delete zagStacks()[ex];save();closeModal();workout();
 }
+// ----- Rounding / stack fill the Actual Weight boxes with real values ------------------------------
+// Values filled this way are marked kgAuto: they show like typed weights, but a set only counts as
+// logged once it has reps (or is ticked). Typing a weight yourself removes the mark.
+function zagAutoFillDayWeights(){
+ if(!st||!Array.isArray(st.days)||!st.days[st.day])return false;
+ const mains=zagEffectiveMains();let changed=false;
+ mains.forEach(function(ex,e){
+  const occ=zagSlotOcc(mains,e),ts=sets(ex,zagSlotWeek(st.day,e)),tool=!!(zagRoundStep(ex)||zagStackFor(ex));
+  ts.forEach(function(t,i){
+   const key=k(ex,i,occ),v=st.draft[key];
+   if(v&&v.done)return;
+   const noKg=!v||v.kg===undefined||v.kg===''||v.kg===null,noReps=!v||v.r===undefined||v.r===''||v.r===null;
+   if(tool&&!t.backoff&&(noKg||(v.kgAuto&&noReps))){
+    const kg=zagStackFillKg(ex,t.kg);
+    if(kg===''||kg==null||!Number.isFinite(Number(kg)))return;
+    if(!v||Number(v.kg)!==Number(kg)||!v.kgAuto){st.draft[key]=Object.assign(v||{},{kg:Number(kg),kgAuto:true});changed=true}
+   }else if(v&&v.kgAuto){
+    if(noReps){v.kg='';delete v.kgAuto}else delete v.kgAuto;
+    changed=true;
+   }
+  });
+ });
+ if(changed){try{localStorage.setItem('zagScienceV2',JSON.stringify(st))}catch(_){}}
+ return changed;
+}
+
+// ----- PBs are never lost: rebuilt from the workout history ------------------------------------------
+// The heaviest logged set of each exercise (and the PB log) is a PB, whatever an older cloud copy says.
+// A max you set by hand on the Maxes page is respected.
+function zagRepairPBsFromHistory(){
+ const manual=(typeof zagManualPBOverrides==='function')?zagManualPBOverrides():{};
+ const best={};
+ const consider=function(ex,kg,reps){
+  ex=zagCanon(ex);kg=Number(kg);reps=Number(reps);
+  if(!ex||!Number.isFinite(kg)||kg<=0||!Number.isFinite(reps)||reps<=0)return;
+  const b=best[ex];if(!b||kg>b.kg+1e-9||(Math.abs(kg-b.kg)<1e-9&&reps>b.reps))best[ex]={kg:kg,reps:reps};
+ };
+ (Array.isArray(st.history)?st.history:[]).forEach(function(h){(h&&Array.isArray(h.sets)?h.sets:[]).forEach(function(s){if(s&&typeof s.exercise==='string'&&zagValidLoggedSet(s.exercise,s.kg,s.reps))consider(s.exercise,s.kg,s.reps)})});
+ Object.keys(st.prHistory||{}).forEach(function(ex){(Array.isArray(st.prHistory[ex])?st.prHistory[ex]:[]).forEach(function(p){if(p)consider(ex,p.to,p.reps||1)})});
+ st.max=st.max||{};st.repsAtMax=st.repsAtMax||{};
+ const fixed=[];
+ Object.keys(best).forEach(function(ex){
+  if(manual&&manual[ex])return;
+  const b=best[ex],cur=Number(st.max[ex]||0),curR=Number(st.repsAtMax[ex]||0);
+  if(b.kg>cur+1e-9){st.max[ex]=b.kg;st.repsAtMax[ex]=b.reps;fixed.push(ex)}
+  else if(Math.abs(b.kg-cur)<1e-9&&b.reps>curR){st.repsAtMax[ex]=b.reps;fixed.push(ex)}
+ });
+ if(fixed.length&&typeof zagPBDirty!=='undefined')fixed.forEach(function(ex){try{zagPBDirty.add(ex)}catch(_){}});
+ return fixed;
+}
+// First sync on a phone that already has data: the stronger PB wins, the cloud never lowers one.
+function zagMergeCloudPBMap(cloud){
+ st.max=st.max||{};st.repsAtMax=st.repsAtMax||{};
+ Object.entries(cloud||{}).forEach(function(e){
+  const ex=e[0],v=e[1],kg=Number(v.kg||0),reps=Number(v.reps||0),cur=Number(st.max[ex]||0),curR=Number(st.repsAtMax[ex]||0);
+  if(kg>cur+1e-9||(Math.abs(kg-cur)<1e-9&&reps>curR)){st.max[ex]=kg;if(v.reps!=null)st.repsAtMax[ex]=reps}
+ });
+ zagRestoreManualPBs();zagRepairPBsFromHistory();
+ try{localStorage.setItem('zagScienceV2',JSON.stringify(st))}catch(_){}
+}
+// Once on every launch: put back any PB the history proves.
+setTimeout(function(){
+ try{
+  const fixed=zagRepairPBsFromHistory();
+  if(fixed.length){
+   save();if(typeof zagQueuePBSync==='function')zagQueuePBSync();
+   let page='';try{page=sessionStorage.getItem('zagActivePage')||''}catch(_){}
+   if(page==='workout')workout();else if(page==='maxes')maxes();
+  }
+ }catch(e){console.warn('PB repair failed',e)}
+},400);
 function zagPrepareSetFill(ex,i,planned,row,keyOverride){
  const key=keyOverride||k(ex,i),old=st.draft[key]||{};
  const inputs=row?.querySelectorAll('input.cell');
@@ -1558,7 +1637,7 @@ function completeExercise(e,legacyIndex){
  if(typeof e==='string')e=Number.isInteger(legacyIndex)?legacyIndex:mains.indexOf(e);
  const ex=mains[e];if(ex===undefined)return;
  const occ=zagSlotOcc(mains,e),ts=sets(ex,zagSlotWeek(st.day,e));let pbChanged=false;
- const invalid=ts.some((t,i)=>{const v=st.draft[k(ex,i,occ)];return v&&(v.done||v.kg!==undefined&&v.kg!==''||v.r!==undefined&&v.r!=='')&&!zagValidLoggedSet(ex,v.kg,v.r)});
+ const invalid=ts.some((t,i)=>{const v=st.draft[k(ex,i,occ)];return v&&(v.done||v.kg!==undefined&&v.kg!==''&&!v.kgAuto||v.r!==undefined&&v.r!=='')&&!zagValidLoggedSet(ex,v.kg,v.r)});
  if(invalid){alert(zagSetValidationMessage());return;}
 
  // Any completed, user-entered set can establish a PB on any week.
@@ -1670,7 +1749,7 @@ function finish(){
  const entries=[];let invalid=false;
  mains.forEach((ex,e)=>{const occ=zagSlotOcc(mains,e);sets(ex,zagSlotWeek(st.day,e)).forEach((t,i)=>{
   const v=st.draft[k(ex,i,occ)];if(!v)return;
-  const entered=(v.done||v.kg!==undefined&&v.kg!==''||v.r!==undefined&&v.r!=='');
+  const entered=(v.done||v.kg!==undefined&&v.kg!==''&&!v.kgAuto||v.r!==undefined&&v.r!=='');
   if(!entered)return;
   if(!zagValidLoggedSet(ex,v.kg,v.r)){invalid=true;return;}
   entries.push({exercise:ex,kg:Number(v.kg),reps:Number(v.r)});
@@ -4425,8 +4504,8 @@ function zagPBMarkerKey(){return zagSession?.user?.id?'zagPbCloudV14:'+zagSessio
 function zagSetCloudPBStatus(t){const el=document.getElementById('zagCloudPBStatus');if(el)el.textContent=t||''}
 async function zagFetchCloudPBMap(){if(!zagSb||!zagSession?.user)return{};const {data,error}=await zagSb.from('personal_bests').select('exercise_name,weight_kg,reps,achieved_at,created_at').eq('user_id',zagSession.user.id).order('achieved_at',{ascending:true});if(error)throw error;const latest={};(data||[]).forEach(r=>{latest[r.exercise_name]={kg:Number(r.weight_kg||0),reps:r.reps==null?null:Number(r.reps)}});/* Rows saved under an old exercise name count towards the canonical name. Same rule as on the phone: a retired name never overrides the current name; for names that were still selectable the stronger row wins. */const out={};Object.keys(latest).forEach(n=>{const c=zagCanon(n),v=latest[n],cur=out[c];if(n!==c&&Object.prototype.hasOwnProperty.call(latest,c)&&!Object.prototype.hasOwnProperty.call(ZAG_LIVE_DUPLICATES,n))return;if(!cur||v.kg>cur.kg||(v.kg===cur.kg&&Number(v.reps||0)>Number(cur.reps||0)))out[c]=v});return out}
 async function zagUploadPBDifferences(cloud){const local=zagPBMap(),rows=[];for(const [ex,v] of Object.entries(local)){const c=cloud[ex];if(!c||Number(c.kg)!==Number(v.kg)||Number(c.reps||0)!==Number(v.reps||0))rows.push({user_id:zagSession.user.id,exercise_name:ex,weight_kg:v.kg,reps:v.reps,achieved_at:new Date().toISOString()})}if(rows.length){const {error}=await zagSb.from('personal_bests').insert(rows);if(error)throw error}return local}
-function zagApplyCloudPBMap(cloud){zagPBSyncSuppress=true;st.repsAtMax=st.repsAtMax||{};Object.entries(cloud).forEach(([ex,v])=>{if(zagPBDirty.has(ex))return;st.max[ex]=Number(v.kg||0);if(v.reps!=null)st.repsAtMax[ex]=Number(v.reps)});zagRestoreManualPBs();localStorage.setItem('zagScienceV2',JSON.stringify(st));zagPBSyncSuppress=false}
-async function zagInitPBSync(){if(!zagSb||!zagSession?.user)return;if(zagPBSyncBusy){clearTimeout(zagPBSyncTimer);zagPBSyncTimer=setTimeout(zagInitPBSync,1000);return;}zagPBSyncBusy=true;zagSetCloudPBStatus('Syncing PBs…');try{const key=zagPBMarkerKey(),marker=localStorage.getItem(key),cloud=await zagFetchCloudPBMap(),cloudHas=Object.keys(cloud).length>0,currentSig=zagPBSignature();if(!marker){if(cloudHas){zagApplyCloudPBMap(cloud);localStorage.setItem(key,zagPBSignature());}else{const local=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(local));zagPBDirty.clear();}}else if(currentSig!==marker){const local=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(local));zagPBDirty.clear();}else if(cloudHas){const cloudSig=zagPBSignature(cloud);if(cloudSig!==marker){zagApplyCloudPBMap(cloud);localStorage.setItem(key,zagPBSignature());}}zagSetCloudPBStatus('PB cloud sync is up to date.');}catch(e){console.warn('PB cloud sync failed',e);zagSetCloudPBStatus('PB sync will retry when you are online.');}finally{zagPBSyncBusy=false}}
+function zagApplyCloudPBMap(cloud){zagPBSyncSuppress=true;st.repsAtMax=st.repsAtMax||{};Object.entries(cloud).forEach(([ex,v])=>{if(zagPBDirty.has(ex))return;st.max[ex]=Number(v.kg||0);if(v.reps!=null)st.repsAtMax[ex]=Number(v.reps)});zagRestoreManualPBs();zagRepairPBsFromHistory();localStorage.setItem('zagScienceV2',JSON.stringify(st));zagPBSyncSuppress=false}
+async function zagInitPBSync(){if(!zagSb||!zagSession?.user)return;if(zagPBSyncBusy){clearTimeout(zagPBSyncTimer);zagPBSyncTimer=setTimeout(zagInitPBSync,1000);return;}zagPBSyncBusy=true;zagSetCloudPBStatus('Syncing PBs…');try{const key=zagPBMarkerKey(),marker=localStorage.getItem(key),cloud=await zagFetchCloudPBMap(),cloudHas=Object.keys(cloud).length>0,currentSig=zagPBSignature();if(!marker){if(cloudHas){zagMergeCloudPBMap(cloud);const merged=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(merged));zagPBDirty.clear();}else{const local=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(local));zagPBDirty.clear();}}else if(currentSig!==marker){const local=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(local));zagPBDirty.clear();}else if(cloudHas){const cloudSig=zagPBSignature(cloud);if(cloudSig!==marker){zagApplyCloudPBMap(cloud);localStorage.setItem(key,zagPBSignature());}}zagSetCloudPBStatus('PB cloud sync is up to date.');}catch(e){console.warn('PB cloud sync failed',e);zagSetCloudPBStatus('PB sync will retry when you are online.');}finally{zagPBSyncBusy=false}}
 function zagQueuePBSync(){if(zagPBSyncSuppress||!zagSession?.user)return;clearTimeout(zagPBSyncTimer);zagPBSyncTimer=setTimeout(zagInitPBSync,900)}
 
 // v17: exact local-state cloud backup.
@@ -4546,7 +4625,7 @@ function zagApplyCloudState(row){
    st.streak=st.streak||{count:0,lastWorkout:'',weekKey:'',restUsed:0,lastPopup:''};
    // A snapshot saved by an older build can still contain old exercise names, shared weeks or an
    // in-flight swap: bring it up to the current data layout before it is stored.
-   zagRunDataMigrations('cloud');zagRestoreManualPBs();
+   zagRunDataMigrations('cloud');zagRestoreManualPBs();zagRepairPBsFromHistory();
    localStorage.setItem('zagScienceV2',JSON.stringify(st));
  }finally{zagStateSyncSuppress=false;}
 }

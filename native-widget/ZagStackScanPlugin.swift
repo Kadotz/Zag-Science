@@ -50,11 +50,25 @@ public class ZagStackScanPlugin: CAPPlugin, CAPBridgedPlugin, UIImagePickerContr
         picker.dismiss(animated: true)
         guard let call = pendingCall else { return }
         pendingCall = nil
-        guard let image = info[.originalImage] as? UIImage, let cgImage = image.cgImage else {
+        guard let image = info[.originalImage] as? UIImage else {
             call.reject("Could not read the photo.")
             return
         }
-        let orientation = ZagStackScanPlugin.cgOrientation(image.imageOrientation)
+        // Redraw the photo upright (and no bigger than 3000 px) so text recognition always sees the
+        // numbers the right way up, whatever way the phone was held.
+        let longest = max(image.size.width, image.size.height)
+        let scale = longest > 3000 ? 3000 / longest : 1
+        let target = CGSize(width: floor(image.size.width * scale), height: floor(image.size.height * scale))
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let upright = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
+        guard let cgImage = upright.cgImage else {
+            call.reject("Could not read the photo.")
+            return
+        }
+        let orientation = CGImagePropertyOrientation.up
         let request = VNRecognizeTextRequest { request, error in
             if let error = error {
                 call.reject("Could not read numbers from the photo: \(error.localizedDescription)")
@@ -62,7 +76,10 @@ public class ZagStackScanPlugin: CAPPlugin, CAPBridgedPlugin, UIImagePickerContr
             }
             var items: [[String: Any]] = []
             for observation in (request.results as? [VNRecognizedTextObservation]) ?? [] {
-                guard let best = observation.topCandidates(1).first else { continue }
+                let candidates = observation.topCandidates(3)
+                guard let first = candidates.first else { continue }
+                // Prefer a reading that contains digits (e.g. "100" over "IOO").
+                let best = candidates.first(where: { $0.string.rangeOfCharacter(from: .decimalDigits) != nil }) ?? first
                 let box = observation.boundingBox
                 items.append([
                     "text": best.string,
@@ -76,6 +93,10 @@ public class ZagStackScanPlugin: CAPPlugin, CAPBridgedPlugin, UIImagePickerContr
         }
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
+        // Weight-stack labels are small in a photo of the whole stack; the default minimum
+        // (1/32 of the photo height) skips them. Read text down to 0.5% of the height.
+        request.minimumTextHeight = 0.005
+        request.recognitionLanguages = ["en-US"]
         DispatchQueue.global(qos: .userInitiated).async {
             let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:])
             do {
@@ -83,20 +104,6 @@ public class ZagStackScanPlugin: CAPPlugin, CAPBridgedPlugin, UIImagePickerContr
             } catch {
                 call.reject("Could not read numbers from the photo: \(error.localizedDescription)")
             }
-        }
-    }
-
-    private static func cgOrientation(_ orientation: UIImage.Orientation) -> CGImagePropertyOrientation {
-        switch orientation {
-        case .up: return .up
-        case .down: return .down
-        case .left: return .left
-        case .right: return .right
-        case .upMirrored: return .upMirrored
-        case .downMirrored: return .downMirrored
-        case .leftMirrored: return .leftMirrored
-        case .rightMirrored: return .rightMirrored
-        @unknown default: return .up
         }
     }
 }

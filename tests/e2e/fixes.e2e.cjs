@@ -245,13 +245,13 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     ok(saved && saved.unit === 'lb' && Math.abs(saved.kg[0] - 4.536) < 0.01 && Math.abs(saved.kg[9] - 45.359) < 0.01, 'saved in kg, converted from lb', saved);
     // Rounding to the nearest plate
     const rnd = await page.evaluate((ex) => ({ a: zagStackNearestKg(ex, 20), b: zagStackNearestKg(ex, 200), c: zagStackNearestKg(ex, 1), none: zagStackNearestKg('No Such Machine', 47.3) }), ex);
-    ok(Math.abs(rnd.a - 18.144) < 0.01 && Math.abs(rnd.b - 45.359) < 0.01 && Math.abs(rnd.c - 4.536) < 0.01 && rnd.none === 47.3, 'weights snap to the nearest plate (top and bottom of the stack too); no stack = unchanged', rnd);
+    ok(Math.abs(rnd.a - 18.144) < 0.01 && Math.abs(rnd.b - (45.359 + 68 * 5 / 2.20462262185)) < 0.01 && Math.abs(rnd.c - 4.536) < 0.01 && rnd.none === 47.3, 'weights snap to the nearest plate (bottom of the stack; above the top 5 lb add-ons); no stack = unchanged', rnd);
     const row = await page.evaluate(() => { const card = document.getElementById('exercise-0'); const inp = card.querySelector('table tr:nth-child(2) input.cell'); return { ph: inp.placeholder, on: card.querySelector('.zagStackBtn').classList.contains('on'), target: card.querySelector('table tr:nth-child(2) td:nth-child(3)').textContent }; });
     const expectPh = await page.evaluate((ex) => String(kgToDisplay(zagStackNearestKg(ex, sets(ex, zagSlotWeek(st.day, 0))[0].kg))), ex);
     ok(row.on && row.ph === expectPh && row.ph !== row.target, 'Actual Weight hint shows the nearest plate; Target Weight stays exact', { row, expectPh });
     await page.evaluate(() => { const btn = document.querySelector('#exercise-0 table tr:nth-child(2) .fist'); one(0, 0, btn); });
     const logged = await page.evaluate((ex) => { const k0 = Object.keys(st.draft)[0]; return { kg: st.draft[k0] && st.draft[k0].kg, expected: zagStackNearestKg(ex, sets(ex, zagSlotWeek(st.day, 0))[0].kg) }; }, ex);
-    ok(logged.kg !== undefined && Math.abs(Number(logged.kg) - Number(logged.expected)) < 0.01, 'quick-log fist logs the nearest plate', logged);
+    ok(logged.kg !== undefined && Math.abs(Number(logged.kg) - Number(logged.expected)) < 0.051, 'quick-log fist logs the nearest plate (as shown, to 0.1)', logged);
     // Type instead, kg, then remove
     await page.evaluate(() => { zagStackEditor(0); document.getElementById('zagStackValues').value = '5'; zagStackSetUnit('kg'); zagStackSave(0); });
     ok(await page.evaluate(() => /at least two/.test(document.getElementById('zagStackMsg').textContent)), 'needs at least two numbers');
@@ -302,11 +302,55 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     await page.evaluate(() => { zagStackEditor(0); zagStackSave(0); });
     ok(await page.evaluate(() => { const ex = zagEffectiveMains()[0]; return !st.roundSteps[ex] && zagStackFillKg(ex, 47) === 49; }), 'saving a stack switches rounding off and uses the stack again');
     await page.evaluate(() => { const ex = zagEffectiveMains()[0]; delete st.stacks[ex]; zagToggleRoundStep(0, 2.5); workout(); const btn = document.querySelector('#exercise-0 table tr:nth-child(7) .fist'); one(0, 5, btn); });
-    const lg = await page.evaluate(() => { const ex = zagEffectiveMains()[0], t = sets(ex, zagSlotWeek(st.day, 0))[5]; const key = Object.keys(st.draft).find(k => st.draft[k] && st.draft[k].kg !== undefined && st.draft[k].kg !== ''); return { kg: Number(st.draft[key].kg), planned: t.kg }; });
+    const lg = await page.evaluate(() => { const ex = zagEffectiveMains()[0], t = sets(ex, zagSlotWeek(st.day, 0))[5]; const v = st.draft[k(ex, 5, zagSlotOcc(zagEffectiveMains(), 0))]; return { kg: Number(v.kg), planned: t.kg, r: v.r }; });
     ok(Math.abs(lg.kg / 2.5 - Math.round(lg.kg / 2.5)) < 1e-6 && Math.abs(lg.kg - lg.planned) <= 1.25, 'quick-log fist logs the 2.5-rounded weight', lg);
     const w = await page.evaluate(() => { const t = document.querySelector('#exercise-0 .exerciseControls'); return { sw: t.scrollWidth, cw: t.clientWidth }; });
     ok(w.sw <= w.cw + 1, 'buttons fit on a 390-wide phone without overflowing', w);
     ok(errors.length === 0, 'no script errors (rounding)', errors);
+    await ctx.close();
+  }
+  console.log('J. Rounding fills real values, stack add-ons, PB repair');
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    await ctx.route('**/*', r => r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort());
+    await ctx.addInitScript(() => { try { localStorage.setItem('zagAccountGuideV2724', 'shown'); } catch (_) {} });
+    const page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(e.message)); let lastAlert = ''; page.on('dialog', d => { lastAlert = d.message(); d.accept().catch(() => {}); });
+    await page.goto('http://127.0.0.1:8771/', { waitUntil: 'load' }); await page.waitForTimeout(700);
+    await page.evaluate(() => { st.units = 'kg'; st.day = 0; st.draft = {}; const ex = zagEffectiveMains()[0]; st.max[ex] = 63; delete (st.roundSteps || {})[ex]; delete (st.stacks || {})[ex]; save(); workout(); toggleExerciseCard(0); zagToggleRoundStep(0, 5); });
+    const f = await page.evaluate(() => { const ex = zagEffectiveMains()[0], ts = sets(ex, zagSlotWeek(st.day, 0)); const rows = [...document.querySelectorAll('#exercise-0 table tr')].slice(1); return { vals: rows.map(r => r.querySelector('input.cell').value), want: ts.map(t => t.backoff ? '' : String(kgToDisplay(Math.round(t.kg / 5 - 1e-9) * 5))), auto: Object.values(st.draft).filter(v => v.kgAuto).length, n: ts.filter(t => !t.backoff).length }; });
+    ok(f.vals.every((v, i) => f.want[i] === '' ? v === '' : Number(v) % 5 === 0 && v !== '') && f.auto === f.n, 'turning 5 on fills the Actual Weight boxes with real rounded values', f);
+    // Typed weight is kept; auto values alone never count as a logged set
+    await page.evaluate(() => { const ex = zagEffectiveMains()[0]; field(k(ex, 1, zagSlotOcc(zagEffectiveMains(), 0)), 'kg', '33'); });
+    lastAlert = '';
+    const fin = await page.evaluate(() => { const before = st.history.length; finish(); return { logged: st.history.length - before }; });
+    await page.waitForTimeout(200); fin.alert = lastAlert;
+    ok(/Log at least one valid set|Enter at least/.test(fin.alert) && fin.logged === 0, 'finishing with only auto weights (no reps) logs nothing', fin);
+    await page.evaluate(() => { document.querySelector('.streakOverlay')?.remove(); workout(); });
+    const typed = await page.evaluate(() => { const ex = zagEffectiveMains()[0], v = st.draft[k(ex, 1, zagSlotOcc(zagEffectiveMains(), 0))]; return { kg: v.kg, auto: !!v.kgAuto }; });
+    ok(Number(typed.kg) === 33 && !typed.auto, 'a weight you type stays yours (not replaced by rounding)', typed);
+    await page.evaluate(() => { const btn = document.querySelector('#exercise-0 table tr:nth-child(4) .fist'); one(0, 2, btn); });
+    const one2 = await page.evaluate(() => { const ex = zagEffectiveMains()[0], ts = sets(ex, zagSlotWeek(st.day, 0)), v = st.draft[k(ex, 2, zagSlotOcc(zagEffectiveMains(), 0))]; return { kg: Number(v.kg), r: v.r, want: Math.round(ts[2].kg / 5 - 1e-9) * 5, wantR: ts[2].r }; });
+    ok(one2.kg === one2.want && String(one2.r) === String(one2.wantR), 'the fist logs the rounded weight with the target reps', one2);
+    await page.evaluate(() => zagToggleRoundStep(0, 5));
+    const off = await page.evaluate(() => { const rows = [...document.querySelectorAll('#exercise-0 table tr')].slice(1); return rows.map(r => r.querySelector('input.cell').value); });
+    ok(off[0] === '' && off[1] === '33' && off[2] !== '', 'turning it off clears auto weights but keeps typed / logged ones', off);
+    await page.evaluate(() => { const ex = zagEffectiveMains()[0]; field(k(ex, 1, zagSlotOcc(zagEffectiveMains(), 0)), 'kg', ''); zagToggleRoundStep(0, 5); const before = st.history.length; finish(); window.__fin = { added: st.history.length - before }; document.querySelector('.streakOverlay')?.remove(); });
+    ok(await page.evaluate(() => window.__fin.added === 1 && st.history[0].sets.length === 1), 'with rounding on, finishing logs only the set that was really done (auto weights alone are ignored)', await page.evaluate(() => ({ fin: window.__fin, sets: st.history[0] && st.history[0].sets })));
+    // Stack add-on plates above the top
+    const add = await page.evaluate(() => { const ex = 'Test Machine'; st.stacks = st.stacks || {}; st.stacks[ex] = { kg: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100], unit: 'kg', values: [] }; const a = [zagStackNearestKg(ex, 101), zagStackNearestKg(ex, 103.6), zagStackNearestKg(ex, 107), zagStackNearestKg(ex, 98)]; st.stacks[ex] = { kg: [10, 20].map(v => v / 2.20462262185).concat([200 / 2.20462262185]), unit: 'lb', values: [] }; st.units = 'lb'; const b = kgToDisplay(zagStackNearestKg(ex, 210 / 2.20462262185)); st.units = 'kg'; delete st.stacks[ex]; return { a, b }; });
+    ok(JSON.stringify(add.a) === '[100,102.5,107.5,100]' && add.b === 210, 'above the top of the stack it adds 2.5 kg plates (5 lb on a lb stack)', add);
+    // PB repair: the exact situation from 6 Nov / 2 Dec
+    const rep = await page.evaluate(() => { const ex = 'Pin Machine Chest Fly'; localStorage.removeItem('zagManualPBOverridesV288');
+      st.history.push({ date: '06/11/2026, 17:00:39', day: 'Chest 2', sets: [{ exercise: ex, kg: 112, reps: 2 }, { exercise: ex, kg: 124, reps: 1 }] });
+      st.max[ex] = 100; st.repsAtMax[ex] = 0; const fixed = zagRepairPBsFromHistory(); return { fixed, max: st.max[ex], reps: st.repsAtMax[ex] }; });
+    ok(rep.fixed.includes('Pin Machine Chest Fly') && rep.max === 124 && rep.reps === 1, 'a PB lost to an old cloud copy is rebuilt from the history (124 kg x 1)', rep);
+    const man = await page.evaluate(() => { const ex = 'Pin Machine Chest Fly'; localStorage.setItem('zagManualPBOverridesV288', JSON.stringify({ [ex]: { kg: 110, reps: 1, at: Date.now() } })); st.max[ex] = 110; const fixed = zagRepairPBsFromHistory(); localStorage.removeItem('zagManualPBOverridesV288'); return { fixed, max: st.max[ex] }; });
+    ok(!man.fixed.includes('Pin Machine Chest Fly') && man.max === 110, 'a max you set by hand is respected', man);
+    const merge = await page.evaluate(() => { const ex = 'Pin Machine Chest Fly'; st.max[ex] = 124; st.repsAtMax[ex] = 1; zagMergeCloudPBMap({ [ex]: { kg: 100, reps: null }, 'Barbell Row': { kg: 999, reps: 1 } }); const out = { fly: st.max[ex], row: st.max['Barbell Row'] }; return out; });
+    ok(merge.fly === 124 && merge.row === 999, 'first sync: an older cloud PB never lowers the phone; a stronger cloud PB is kept', merge);
+    // Parse returns the raw text for the check screen
+    ok(await page.evaluate(() => /7 · 100/.test(zagParseStackText([{ text: '7' }, { text: '100' }], 'kg').raw)), 'the check screen can show what the camera read');
+    ok(errors.length === 0, 'no script errors (fixes J)', errors);
     await ctx.close();
   }
   await browser.close(); server.close();
