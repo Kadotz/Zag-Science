@@ -21,7 +21,7 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   const h = await page.evaluate(() => { const c = [...document.querySelectorAll('.zagHomeCards .zagHomeCard')]; return { n: c.length, txt: c.map(x => x.innerText.replace(/\n/g, '|')), gymImg: !!document.querySelector('.zagGymCard img[src*="gym-house"]'), widths: c.map(x => Math.round(x.getBoundingClientRect().width)), hts: c.map(x => Math.round(x.getBoundingClientRect().height)), over: document.documentElement.scrollWidth > innerWidth }; });
   ok(h.n === 4 && /How\|Zag Science\|Works/.test(h.txt[0]) && /Tips\|&\|Tricks/.test(h.txt[1]) && /Gyms/.test(h.txt[2]) && h.gymImg, 'home: How / Tips stacked, Gyms card with the house picture, then Zag Pro', h);
   ok(h.widths[0] < h.widths[2] && h.widths[2] < h.widths[3] && h.hts[0] >= 110 && !h.over, 'How and Tips squashed to the left, taller cards, no sideways scroll', h);
-  await page.screenshot({ path: path.join(__dirname, 'gyms-home.png') });
+  await page.screenshot({ path: path.join(require('os').tmpdir(), 'zag-gyms-home.png') });
 
   console.log('B. Create gyms');
   const setup = await page.evaluate(() => {
@@ -54,7 +54,7 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   const stk = await page.evaluate((ex) => { zagStacks()[ex] = { kg: [10, 20, 30], unit: 'kg', values: [10, 20, 30] }; zagToggleRoundStep(0, 2.5); const tid = zagGyms().list[1].id;
     return { townStack: !!st.gymData[tid].stacks[ex], mainStack: !!(st.stacks && st.stacks[ex]), townRound: !!st.gymData[tid].roundSteps[ex], mainRound: !!(st.roundSteps && st.roundSteps[ex]) }; }, ex);
   ok(stk.townStack && !stk.mainStack && stk.townRound && !stk.mainRound, 'stack photo and rounding button saved for Town Gym only', stk);
-  await page.screenshot({ path: path.join(__dirname, 'gyms-workout.png') });
+  await page.screenshot({ path: path.join(require('os').tmpdir(), 'zag-gyms-workout.png') });
 
   console.log('D. Finishing goes back to the main gym; history keeps the gym');
   const fin = await page.evaluate((ex) => { const mains = zagEffectiveMains(), occ = zagSlotOcc(mains, 0); st.draft[k(ex, 0, occ)] = { kg: 85, r: 3, done: true }; finish(); document.querySelector('.streakOverlay')?.remove();
@@ -72,7 +72,7 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   ok(/Town Gym/.test(mx2.btn) && Number(mx2.val) === 85, 'tapping the gym button shows that gym\'s PB', mx2);
   const sv = await page.evaluate((ex) => { const row = [...document.querySelectorAll('.maxrow')].find(r => r.querySelector('[data-zag-max-ex]').dataset.zagMaxEx === ex); row.querySelector('[data-zag-max-ex]').value = '90'; zagSaveMaxRow(row.querySelector('button.btn')); const tid = zagGyms().list[1].id; return { town: st.gymData[tid].max[ex], main: st.max[ex] }; }, ex);
   ok(sv.town === 90 && sv.main === 100, 'saving on the Maxes page saves to the chosen gym', sv);
-  await page.screenshot({ path: path.join(__dirname, 'gyms-maxes.png') });
+  await page.screenshot({ path: path.join(require('os').tmpdir(), 'zag-gyms-maxes.png') });
 
   console.log('F. Make another gym main; delete a gym');
   const sw = await page.evaluate((ex) => { const town = zagGyms().list[1].id, g1 = zagGyms().list[0].id; zagSetMainGym(town);
@@ -85,6 +85,22 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   ok(/can't be undone/.test(del.txt) && JSON.stringify(del.names) === '["Main Gym","Town Gym"]' && del.active === null && !del.hasData, 'delete gym (with warning) removes it and its data; the main gym can\'t be deleted', del);
   const persisted = await page.evaluate(() => { save(); const s = JSON.parse(localStorage.getItem('zagScienceV2')); return s.gyms && s.gyms.list.length === 2 && !!s.gymData; });
   ok(persisted, 'gyms are saved with the app data (and so in backups)');
+  console.log("G. I'll Be Back");
+  await page.evaluate(() => { closeModal(); workout(); });
+  const bb = await page.evaluate(() => { const b = document.querySelector('.zagBeBack'), f = document.querySelector('button.finish'); return { txt: b && b.textContent, after: !!(b && f && (f.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)) }; });
+  ok(bb.txt === "I'll Be Back" && bb.after, "I'll Be Back button sits under Finish Workout", bb);
+  const run = await page.evaluate(() => {
+    const day = st.day, weeks = () => zagDaySlots(day).map(s => zagClampWeek(s.w)).join(',');
+    const before = weeks(), hist = st.history.length, mains = zagEffectiveMains(), ex = mains[0], occ = zagSlotOcc(mains, 0);
+    st.max[ex] = 100; st.draft[k(ex, 0, occ)] = { kg: 120, r: 2, done: true };
+    zagFinishBeBack(); document.querySelector('.streakOverlay')?.remove();
+    const held = weeks(), saved = st.history.length === hist + 1, pb = st.max[ex], draft = Object.keys(st.draft).length;
+    // A normal finish of the same day still moves the weeks on.
+    st.day = day; const m2 = zagEffectiveMains(); st.draft[k(m2[0], 0, zagSlotOcc(m2, 0))] = { kg: 50, r: 5, done: true }; finish(); document.querySelector('.streakOverlay')?.remove();
+    return { before, held, saved, pb, draft, normal: weeks(), flag: window.zagHoldWeeks };
+  });
+  ok(run.held === run.before && run.saved && run.pb === 120 && run.draft === 0, "I'll Be Back saves the workout and PB, clears the sheet, and keeps the same weeks", run);
+  ok(run.normal !== run.before && run.flag === false, 'Finish Workout still moves the weeks on', run);
   ok(errors.length === 0, 'no script errors', errors);
   await browser.close(); server.close();
   console.log(`\n${pass} checks passed, ${fail} failed`); process.exit(fail ? 1 : 0);
