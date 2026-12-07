@@ -133,7 +133,7 @@ function oldInstall() {
     ok(await S(page, () => document.querySelector('#exercise-0 .name').textContent === 'Deadlift' && document.querySelector('#exercise-0 .titleMaxTop').textContent.includes('180') && document.querySelectorAll('#exercise-0 .fist.done').length === 1), 'Legs shows Deadlift, max 180, with the draft set still ticked');
     ok(await S(page, () => document.querySelectorAll('#exercise-0 table tr')[1].querySelector('input').placeholder === '180'), 'previous-session placeholder comes from the renamed history');
     await S(page, () => maxes());
-    ok(await S(page, () => { const rows = [...document.querySelectorAll('.maxrow')].filter(x => x.querySelector('span').textContent === 'Deadlift'); return rows.length >= 1 && rows.every(x => x.querySelector('[data-zag-max-ex]').value === '180'); }), 'Max page shows Deadlift 180');
+    ok(await S(page, () => { const rows = [...document.querySelectorAll('.maxrow')].filter(x => x.querySelector('[data-zag-max-ex]').dataset.zagMaxEx === 'Deadlift'); return rows.length >= 1 && rows.every(x => x.querySelector('[data-zag-max-ex]').value === '180'); }), 'Max page shows Deadlift 180');
     ok(await S(page, () => ![...document.querySelectorAll('.maxrow span')].some(x => ['Deadlifts', 'Dumbbell Flat Press', 'Pin Machine Cable Fly'].includes(x.textContent))), 'no old names on the Max page');
     await S(page, () => historyPage());
     const opts = await S(page, () => [...document.querySelectorAll('.zagStrengthSelect')[0].options].map(o => o.value));
