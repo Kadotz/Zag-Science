@@ -19,8 +19,8 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   console.log('A. Home');
   await page.evaluate(() => home());
   const h = await page.evaluate(() => { const c = [...document.querySelectorAll('.zagHomeCards .zagHomeCard')]; return { n: c.length, txt: c.map(x => x.innerText.replace(/\n/g, '|')), gymImg: !!document.querySelector('.zagGymCard img[src*="gym-house"]'), widths: c.map(x => Math.round(x.getBoundingClientRect().width)), hts: c.map(x => Math.round(x.getBoundingClientRect().height)), over: document.documentElement.scrollWidth > innerWidth }; });
-  ok(h.n === 4 && /How\|Zag Science\|Works/.test(h.txt[0]) && /Tips\|&\|Tricks/.test(h.txt[1]) && /Gyms/.test(h.txt[2]) && h.gymImg, 'home: How / Tips stacked, Gyms card with the house picture, then Zag Pro', h);
-  ok(h.widths[0] < h.widths[2] && h.widths[2] < h.widths[3] && h.hts[0] >= 110 && !h.over, 'How and Tips squashed to the left, taller cards, no sideways scroll', h);
+  ok(h.n === 4 && /How to\|Zag Science/.test(h.txt[0]) && /Tips &\|Tricks/.test(h.txt[1]) && /Unlock the\|full app/.test(h.txt[3]) && /Gyms/.test(h.txt[2]) && h.gymImg, 'home: How / Tips stacked, Gyms card with the house picture, then Zag Pro', h);
+  ok(h.widths[0] < h.widths[3] && h.widths[1] < h.widths[2] && h.widths[2] < h.widths[3] && h.hts.every(x => x === h.hts[0]) && h.hts[0] <= 130 && !h.over, 'How and Tips squashed to the left, cards filled without big gaps, no sideways scroll', h);
   await page.screenshot({ path: path.join(require('os').tmpdir(), 'zag-gyms-home.png') });
 
   console.log('B. Create gyms');
