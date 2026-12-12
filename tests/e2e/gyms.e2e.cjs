@@ -9,7 +9,7 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
 (async () => {
   await new Promise(r => server.listen(8773, '127.0.0.1', r));
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', locale: 'en-GB' });
   await ctx.route('**/*', r => r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort());
   await ctx.addInitScript(() => { try { localStorage.setItem('zagAccountGuideV2724', 'shown'); } catch (_) {}
     window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) }, from: () => { throw new Error('offline'); } }) }; });
@@ -101,6 +101,63 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   });
   ok(run.held === run.before && run.saved && run.pb === 120 && run.draft === 0, "I'll Be Back saves the workout and PB, clears the sheet, and keeps the same weeks", run);
   ok(run.normal !== run.before && run.flag === false, 'Finish Workout still moves the weeks on', run);
+  console.log('H. Fixes: streak dates, faded borrowed max, hand-set max stays');
+  const dates = await page.evaluate(() => {
+    // UK phone: "12/11/2026, 17:00:39" is 12 November, not 11 December.
+    const d = zagHistDate({ date: '12/11/2026, 17:00:39' }, '12/11/2026, 17:00:39');
+    const exact = zagHistDate({ date: '12/11/2026, 17:00:39', at: new Date(2026, 11, 11, 9).getTime() }, '12/11/2026, 17:00:39');
+    st.history = [{ date: '12/11/2026, 17:00:39', day: 'Arms', sets: [{ exercise: 'X', kg: 10, reps: 5 }] }];
+    st.streak = { count: 5, lastWorkout: '', lastProcessed: '', weekKey: '', restUsed: 0, lastPopup: '', weekRest: {}, justLost: false };
+    const k = streakDayKey(new Date(2026, 11, 11));
+    return { day: d.getDate(), month: d.getMonth() + 1, exactDay: exact.getDate(), dayFirst: zagDayFirst, doneOn11Dec: zagTodayWorkoutDone(k) };
+  });
+  ok(dates.day === 12 && dates.month === 11 && dates.exactDay === 11 && dates.dayFirst && dates.doneOn11Dec === false, 'a workout on 12 Nov no longer counts as training on 11 Dec', dates);
+  const fin2 = await page.evaluate(() => { st.history = []; const mains = zagEffectiveMains(), ex = mains[0]; st.draft[k(ex, 0, zagSlotOcc(mains, 0))] = { kg: 50, r: 5, done: true }; finish(); document.querySelector('.streakOverlay')?.remove(); return { at: Number.isFinite(st.history[0].at) }; });
+  ok(fin2.at, 'new workouts save their exact time');
+  const faded = await page.evaluate(() => { st.day = 0; const ex = zagEffectiveMains()[0]; st.max[ex] = 100; const town = zagGyms().list[1].id; delete st.gymData[town].max[ex]; st.activeGym = town; workout();
+    const a = document.querySelector('#exercise-0 .titleMaxTop'); const borrowed = a.classList.contains('zagMaxBorrowed'), style = getComputedStyle(a).fontStyle;
+    st.gymData[town].max[ex] = 80; workout(); const own = document.querySelector('#exercise-0 .titleMaxTop').classList.contains('zagMaxBorrowed');
+    st.activeGym = null; workout(); const main = document.querySelector('#exercise-0 .titleMaxTop').classList.contains('zagMaxBorrowed'); return { borrowed, style, own, main }; });
+  ok(faded.borrowed && faded.style === 'italic' && !faded.own && !faded.main, 'max borrowed from the main gym is faded and italic; own or main max is normal', faded);
+  const floor = await page.evaluate(() => {
+    const ex = 'Weighted Tricep Dips';
+    st.history = [{ date: '01/12/2026, 10:00:00', gym: zagMainGymId(), sets: [{ exercise: ex, kg: 200, reps: 1 }] }];
+    st.max[ex] = 200; st.repsAtMax[ex] = 1; zagSetMax(ex, '45', '6', zagMainGymId());
+    const afterSet = st.max[ex]; zagRepairPBsFromHistory(); const afterRepair = st.max[ex];
+    zagRecordPB(ex, 47.5, 5); const afterPB = st.max[ex]; zagRepairPBsFromHistory(); save(); const afterPBRepair = st.max[ex];
+    return { afterSet, afterRepair, afterPB, afterPBRepair };
+  });
+  ok(floor.afterSet === 45 && floor.afterRepair === 45 && floor.afterPB === 47.5 && floor.afterPBRepair === 47.5, 'a max fixed by hand (200 -> 45) stays fixed, even after a new PB and a history check', floor);
+  console.log('I. Check my PBs');
+  const rv = await page.evaluate(() => {
+    const ex = 'Weighted Tricep Dips', pc = 'Dumbbell Preacher Curl', g = zagMainGymId();
+    localStorage.removeItem('zagManualPBOverridesV288'); st.pbReviewKept = {};
+    // Like Kieron's data: test numbers on 25/10, real progress since.
+    st.history = [
+      { date: '25/10/2026, 12:00:00', sets: [{ exercise: 'Tri Dips', kg: 200, reps: 1 }, { exercise: pc, kg: 90, reps: 1 }] },
+      { date: '03/12/2026, 18:00:00', gym: g, sets: [{ exercise: pc, kg: 32.5, reps: 1 }] },
+      { date: '11/12/2026, 18:00:00', gym: g, sets: [{ exercise: ex, kg: 50, reps: 3 }, { exercise: ex, kg: 55, reps: 3 }] },
+    ];
+    st.prHistory[ex] = [{ date: '11/12/2026', from: 50, to: 55, reps: 3 }, { date: '11/12/2026', from: 45, to: 50, reps: 3 }, { date: '25/10/2026', from: 40, to: 100, reps: 1 }, { date: '25/10/2026', from: 45, to: 50, reps: 1 }, { date: '25/10/2026', from: 45, to: 200, reps: 1 }];
+    st.prHistory[pc] = [{ date: '03/12/2026', from: 30, to: 32.5, reps: 1 }, { date: '25/10/2026', from: 30, to: 90, reps: 1 }, { date: '25/10/2026', from: 60, to: 90, reps: 1 }];
+    st.max[ex] = 200; st.repsAtMax[ex] = 1; st.max[pc] = 32.5; st.repsAtMax[pc] = 1;
+    const found = zagSuspectPBs().map(r => r.ex + ' ' + r.kg + ' ' + r.src);
+    maxes(); const btn = document.querySelector('.zagPBCheckBtn')?.textContent;
+    zagPBReview(); const modalTxt = document.getElementById('modalRoot').textContent;
+    // Remove everything flagged
+    let guard = 0; while (window.zagPBReviewList.length && guard++ < 20) zagPBReviewRemove(0);
+    zagRepairPBsFromHistory();
+    return { found, btn, hasRemove: /Remove/.test(modalTxt), dips: st.max[ex], dipsReps: st.repsAtMax[ex], pc: st.max[pc], log: st.prHistory[ex].map(p => p.to).join(','), hist200: st.history.some(h => h.sets.some(s => s.kg === 200)), left: zagSuspectPBs().length };
+  });
+  ok(rv.found.some(f => /Weighted Tricep Dips 200/.test(f)) && rv.found.some(f => /Dumbbell Preacher Curl 90/.test(f)) && !rv.found.some(f => / 55 /.test(f)) && /PB Logging Mistakes\?/.test(rv.btn) && rv.hasRemove, 'Check my PBs finds the 25/10 test PBs (200, 100, 90) and not the real ones', rv);
+  ok(rv.dips === 55 && rv.dipsReps === 3 && rv.pc === 32.5 && rv.log === '55,50,50' && !rv.hist200 && rv.left === 0, 'removing them puts dips back to 55 x 3, clears the PB log and workout set, and a history check can\'t bring 200 back', rv);
+  const above = await page.evaluate(() => { const ex = 'Barbell Row'; st.history.unshift({ date: '01/12/2026, 10:00:00', gym: zagMainGymId(), sets: [{ exercise: ex, kg: 150, reps: 1 }] }); st.prHistory[ex] = [{ date: '05/12/2026', from: 100, to: 170, reps: 1 }];
+    let asked = ''; const real = window.confirm; window.confirm = m => { asked = m; return true; };
+    zagSetMax(ex, '120', '1', zagMainGymId());
+    return new Promise(r => setTimeout(() => { window.confirm = real; r({ asked, txt: document.getElementById('modalRoot').textContent, n: (window.zagPBReviewList || []).length }); }, 50)); });
+  ok(/2 saved records are heavier/.test(above.asked) && above.n === 2 && /Edit workout weights instead/.test(above.txt), 'saving a lower max on the Maxes page still pops up, now including PB-log lines', above);
+  const logx = await page.evaluate(() => { const ex = 'Barbell Row'; closeModal(); showPR(ex); const has = !!document.querySelector('.zagPBLogRemove'); zagRemovePBLogLine(ex, 0); const ask = document.getElementById('modalRoot').textContent; document.querySelector('#modalRoot .pick.danger').click(); return { has, ask: /Remove this PB/.test(ask), log: (st.prHistory[ex] || []).length }; });
+  ok(logx.has && logx.ask && logx.log === 0, 'each PB log line has a remove button (with a confirm)', logx);
   ok(errors.length === 0, 'no script errors', errors);
   await browser.close(); server.close();
   console.log(`\n${pass} checks passed, ${fail} failed`); process.exit(fail ? 1 : 0);
