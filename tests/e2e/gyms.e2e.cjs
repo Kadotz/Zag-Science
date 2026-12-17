@@ -158,6 +158,31 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   ok(/2 saved records are heavier/.test(above.asked) && above.n === 2 && /Edit workout weights instead/.test(above.txt), 'saving a lower max on the Maxes page still pops up, now including PB-log lines', above);
   const logx = await page.evaluate(() => { const ex = 'Barbell Row'; closeModal(); showPR(ex); const has = !!document.querySelector('.zagPBLogRemove'); zagRemovePBLogLine(ex, 0); const ask = document.getElementById('modalRoot').textContent; document.querySelector('#modalRoot .pick.danger').click(); return { has, ask: /Remove this PB/.test(ask), log: (st.prHistory[ex] || []).length }; });
   ok(logx.has && logx.ask && logx.log === 0, 'each PB log line has a remove button (with a confirm)', logx);
+  console.log('J. Delete data + tip 18');
+  const dd = await page.evaluate(() => {
+    st.history = [
+      { date: '05/10/2026, 10:00:00', day: 'Pull 1', sets: [{ exercise: 'Barbell Row', kg: 100, reps: 5 }] },
+      { date: '20/11/2026, 10:00:00', day: 'Push 1', sets: [{ exercise: 'Bench Press', kg: 90, reps: 5 }, { exercise: 'Bench Press', kg: 95, reps: 3 }] },
+      { date: '10/12/2026, 10:00:00', day: 'Legs', sets: [{ exercise: 'Squats', kg: 140, reps: 5 }] },
+    ];
+    st.bodyweightKg = 86; st.bodyweightLog = [{ at: '2026-10-01T08:00:00Z', kg: 88 }, { at: '2026-11-15T08:00:00Z', kg: 87 }, { at: '2026-12-10T08:00:00Z', kg: 86 }];
+    const maxBefore = st.max['Bench Press'];
+    historyPage(); const btn = !!document.querySelector('.zagDeleteDataBtn');
+    // Weights lifted, 1 Nov - 30 Nov
+    zagDeleteDataForm(); zagDeletePick('when', 'range'); document.getElementById('zagDelFrom').value = '2026-11-01'; document.getElementById('zagDelTo').value = '2026-11-30';
+    zagDeleteDataReview(); const confirmTxt = document.getElementById('modalRoot').textContent; zagDeleteDataNow();
+    const afterRange = st.history.map(h => h.day).join(',');
+    // Bodyweight, all time
+    zagDeleteDataForm(); zagDeletePick('what', 'body'); zagDeletePick('when', 'all'); zagDeleteDataReview(); const bwTxt = document.getElementById('modalRoot').textContent; zagDeleteDataNow();
+    const bw = st.bodyweightLog.map(x => x.kg).join(',');
+    // Bad range
+    zagDeleteDataForm(); zagDeletePick('what', 'weights'); zagDeletePick('when', 'range'); document.getElementById('zagDelFrom').value = '2026-12-10'; document.getElementById('zagDelTo').value = '2026-12-01'; zagDeleteDataReview(); const bad = document.getElementById('zagDelMsg').textContent;
+    closeModal();
+    return { btn, confirmTxt: /1 workout \(2 sets\)/.test(confirmTxt) && /20\/11|01\/11\/2026 to 30\/11\/2026/.test(confirmTxt) && /can't be undone/.test(confirmTxt), afterRange, bwTxt: /3 bodyweight weigh-ins/.test(bwTxt), bw, bad, maxSame: st.max['Bench Press'] === maxBefore, tip18: zagTipImages[zagTipImages.length - 1] };
+  });
+  ok(dd.btn && dd.confirmTxt && dd.afterRange === 'Pull 1,Legs' && dd.maxSame, 'Delete data: weights lifted between two dates removes only those workouts (after a confirm); maxes untouched', dd);
+  ok(dd.bwTxt && dd.bw === '86' && /before/.test(dd.bad), 'Delete data: all bodyweight weigh-ins (graph restarts from current weight); a back-to-front date range is refused', dd);
+  ok(/tip-transparent-18\.webp$/.test(dd.tip18), 'tip 18 (PB Logging Mistakes) is the last tip page', dd.tip18);
   ok(errors.length === 0, 'no script errors', errors);
   await browser.close(); server.close();
   console.log(`\n${pass} checks passed, ${fail} failed`); process.exit(fail ? 1 : 0);
