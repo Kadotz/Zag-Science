@@ -6611,6 +6611,55 @@ function zagStrengthSVG(records,selected,period,interval,showBodyweight){
  if(tipImg)tipImg.addEventListener('load',()=>{const p=tipImg.closest('.zagTipsPanel');if(p)p.style.setProperty('--zag-tip-ratio','0.6666667','important')});
 })();
 </script>
+<script id="zag-first-run-glow">
+// First run (and first sign-in on this phone): How to, Tips, Zag Pro, GYM and the workout "i" book glow
+// neon purple and pulse until each has been looked at all the way through.
+(function(){
+ const KEY='zagGlowSeenV1',LOGIN='zagGlowLoginDoneV1',ITEMS=['howto','tips','pro','gym','guide'];
+ const SEL={howto:'#zagPersistentInfo',tips:'.zagTipsCard',pro:'.zagProCard',gym:'.zagGymBar,.zagGymCard',guide:'.zagGuideLaunch'};
+ function read(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(_){return null}}
+ function write(v){try{localStorage.setItem(KEY,JSON.stringify(v))}catch(_){}}
+ let seen=read();
+ if(!seen){
+  // Someone who already used the app before this update has seen these, so nothing glows for them.
+  let existing=false;try{existing=!!(typeof zagStateTextAtLaunch!=='undefined'&&zagStateTextAtLaunch&&Array.isArray(st.history)&&st.history.length)}catch(_){}
+  seen={};if(existing){ITEMS.forEach(function(k){seen[k]=1});try{localStorage.setItem(LOGIN,'1')}catch(_){}}
+  write(seen);
+ }
+ function mark(k){if(seen[k])return;seen[k]=1;write(seen);apply()}
+ window.zagGlowReset=function(){seen={};write(seen);apply()};
+ window.zagGlowSeen=function(){return Object.assign({},seen)};
+ function apply(){
+  ITEMS.forEach(function(k){document.querySelectorAll(SEL[k]).forEach(function(el){el.classList.toggle('zagGlow',!seen[k])})});
+ }
+ function tick(){
+  try{
+   // How to Zag Science: the last page reached.
+   const info=document.getElementById('zagInfoOverlayV6');
+   if(info&&info.classList.contains('open')){const s=[...info.querySelectorAll('.zagInfoSlide')];if(s.length&&s[s.length-1].classList.contains('active'))mark('howto')}
+   // Tips & Tricks: the last tip reached.
+   const tips=document.getElementById('zagTipsOverlay');
+   if(tips&&tips.classList.contains('open')&&typeof zagTipImages!=='undefined'&&zagTipIndex>=zagTipImages.length-1)mark('tips');
+   // Workout guide (i book): the last page reached.
+   const g=document.getElementById('zagWorkoutGuide'),n=document.getElementById('zgNext');
+   if(g&&g.classList.contains('open')&&n&&/^Done/.test(n.textContent.trim()))mark('guide');
+   // Zag Pro: opened.
+   const pro=document.getElementById('zagProOverlay');if(pro&&pro.classList.contains('open'))mark('pro');
+   // Gyms: the gym picker or gym list opened.
+   const m=document.getElementById('modalRoot');if(m&&/Training at|Your gyms/.test(m.textContent||''))mark('gym');
+   // First sign-in on this phone: everything glows again.
+   if(typeof zagSession!=='undefined'&&zagSession&&zagSession.user){let done=false;try{done=!!localStorage.getItem(LOGIN)}catch(_){}if(!done){try{localStorage.setItem(LOGIN,'1')}catch(_){}window.zagGlowReset()}}
+  }catch(_){}
+  apply();
+ }
+ setInterval(tick,500);document.addEventListener('click',function(){setTimeout(tick,60)},true);setTimeout(tick,300);
+})();
+</script>
+<style id="zag-first-run-glow-style">
+@keyframes zagGlowPulse{0%,100%{border-color:#b52bff;box-shadow:0 0 6px rgba(231,60,255,.55),inset 0 0 4px rgba(231,60,255,.35)}50%{border-color:#ff7bff;box-shadow:0 0 18px 4px rgba(231,60,255,.95),0 0 34px 6px rgba(167,38,215,.6),inset 0 0 10px rgba(231,60,255,.6)}}
+.zagGlow{border:2px solid #e73cff!important;animation:zagGlowPulse 1.1s ease-in-out infinite!important;position:relative}
+@media (prefers-reduced-motion:reduce){.zagGlow{animation:none!important;box-shadow:0 0 16px 3px rgba(231,60,255,.9)!important}}
+</style>
 </body></html>
 
 
