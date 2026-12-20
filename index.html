@@ -529,6 +529,17 @@ function zagCanonVals(vals){
  });
  return out;
 }
+// Like zagCanonVals, but a value saved under the current name beats one saved under an old name.
+function zagCanonValsPreferCurrent(vals){
+ const out={},cur={};
+ Object.keys(vals&&typeof vals==='object'?vals:{}).forEach(function(name){
+  const c=zagCanon(name),v=Number(vals[name])||0,isCur=(c===name);
+  if(isCur){out[c]=v;cur[c]=1;return}
+  if(cur[c])return;
+  if(!Object.prototype.hasOwnProperty.call(out,c)||v>out[c])out[c]=v;
+ });
+ return out;
+}
 function zagClampWeek(w){const n=Number(w);return Number.isInteger(n)&&n>=1&&n<=8?n:1}
 function zagNewId(prefix){zagIdSeq++;return prefix+Date.now().toString(36)+zagIdSeq.toString(36)+Math.floor(Math.random()*1679616).toString(36)}
 // A workout's date. New workouts store the exact time (h.at); older ones are local date text in the
@@ -2402,7 +2413,7 @@ async function zagPushOnePB(ex){
    const {error}=await zagSb.from('personal_bests').insert({user_id:zagSession.user.id,exercise_name:ex,weight_kg:kg,reps:reps,achieved_at:new Date().toISOString()});
    if(error)throw error;
    zagPBDirty.delete(ex);
-   const k=zagPBMarkerKey();if(k)localStorage.setItem(k,zagPBSignature());
+   if(typeof zagQueuePublishPBs==='function')zagQueuePublishPBs();
  }catch(e){console.warn('PB direct sync failed',e);zagQueuePBSync()}
 }
 // Explicit Maxes edits take precedence over older asynchronous cloud PB snapshots.
@@ -5092,9 +5103,29 @@ function zagPBSignature(map=zagPBMap()){return JSON.stringify(map)}
 function zagPBMarkerKey(){return zagSession?.user?.id?'zagPbCloudV14:'+zagSession.user.id:''}
 function zagSetCloudPBStatus(t){const el=document.getElementById('zagCloudPBStatus');if(el)el.textContent=t||''}
 async function zagFetchCloudPBMap(){if(!zagSb||!zagSession?.user)return{};const {data,error}=await zagSb.from('personal_bests').select('exercise_name,weight_kg,reps,achieved_at,created_at').eq('user_id',zagSession.user.id).order('achieved_at',{ascending:true});if(error)throw error;const latest={};(data||[]).forEach(r=>{latest[r.exercise_name]={kg:Number(r.weight_kg||0),reps:r.reps==null?null:Number(r.reps)}});/* Rows saved under an old exercise name count towards the canonical name. Same rule as on the phone: a retired name never overrides the current name; for names that were still selectable the stronger row wins. */const out={};Object.keys(latest).forEach(n=>{const c=zagCanon(n),v=latest[n],cur=out[c];if(n!==c&&Object.prototype.hasOwnProperty.call(latest,c)&&!Object.prototype.hasOwnProperty.call(ZAG_LIVE_DUPLICATES,n))return;if(!cur||v.kg>cur.kg||(v.kg===cur.kg&&Number(v.reps||0)>Number(cur.reps||0)))out[c]=v});return out}
-async function zagUploadPBDifferences(cloud){const local=zagPBMap(),rows=[];for(const [ex,v] of Object.entries(local)){const c=cloud[ex];if(!c||Number(c.kg)!==Number(v.kg)||Number(c.reps||0)!==Number(v.reps||0))rows.push({user_id:zagSession.user.id,exercise_name:ex,weight_kg:v.kg,reps:v.reps,achieved_at:new Date().toISOString()})}if(rows.length){const {error}=await zagSb.from('personal_bests').insert(rows);if(error)throw error}return local}
+async function zagUploadPBDifferences(cloud){const local=zagPBMap(),rows=[];for(const [ex,v] of Object.entries(local)){const c=cloud[ex];if(!(Number(v.kg)>0))continue;if(!c||Number(c.kg)!==Number(v.kg)||Number(c.reps||0)!==Number(v.reps||0))rows.push({user_id:zagSession.user.id,exercise_name:ex,weight_kg:v.kg,reps:v.reps,achieved_at:new Date().toISOString()})}if(rows.length){const {error}=await zagSb.from('personal_bests').insert(rows);if(error)throw error}return local}
 function zagApplyCloudPBMap(cloud){zagPBSyncSuppress=true;st.repsAtMax=st.repsAtMax||{};Object.entries(cloud).forEach(([ex,v])=>{if(zagPBDirty.has(ex))return;st.max[ex]=Number(v.kg||0);if(v.reps!=null)st.repsAtMax[ex]=Number(v.reps)});zagRestoreManualPBs();zagRepairPBsFromHistory();localStorage.setItem('zagScienceV2',JSON.stringify(st));zagPBSyncSuppress=false}
-async function zagInitPBSync(){if(!zagSb||!zagSession?.user)return;if(zagPBSyncBusy){clearTimeout(zagPBSyncTimer);zagPBSyncTimer=setTimeout(zagInitPBSync,1000);return;}zagPBSyncBusy=true;zagSetCloudPBStatus('Syncing PBs…');try{const key=zagPBMarkerKey(),marker=localStorage.getItem(key),cloud=await zagFetchCloudPBMap(),cloudHas=Object.keys(cloud).length>0,currentSig=zagPBSignature();if(!marker){if(cloudHas){zagMergeCloudPBMap(cloud);const merged=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(merged));zagPBDirty.clear();}else{const local=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(local));zagPBDirty.clear();}}else if(currentSig!==marker){const local=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(local));zagPBDirty.clear();}else if(cloudHas){const cloudSig=zagPBSignature(cloud);if(cloudSig!==marker){zagApplyCloudPBMap(cloud);const local=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(local));}}zagSetCloudPBStatus('PB cloud sync is up to date.');try{if(typeof zagQueueRepSync==='function')zagQueueRepSync()}catch(_){}}catch(e){console.warn('PB cloud sync failed',e);zagSetCloudPBStatus('PB sync will retry when you are online.');}finally{zagPBSyncBusy=false}}
+// The Maxes page on this phone is the source of truth for PBs (1.3). The cloud only fills in
+// exercises this phone has no PB for (a new or reinstalled phone); it never lowers or zeroes one.
+function zagFillMissingPBsFromCloud(cloud){
+ let n=0;st.max=st.max||{};st.repsAtMax=st.repsAtMax||{};
+ Object.entries(cloud||{}).forEach(function(e){const ex=e[0],v=e[1]||{},kg=Number(v.kg||0);if(!(kg>0))return;if(Number(st.max[ex]||0)>0)return;st.max[ex]=kg;if(v.reps!=null)st.repsAtMax[ex]=Number(v.reps);n++});
+ if(n){zagPBSyncSuppress=true;try{localStorage.setItem('zagScienceV2',JSON.stringify(st))}finally{zagPBSyncSuppress=false}}
+ return n;
+}
+async function zagInitPBSync(){if(!zagSb||!zagSession?.user)return;if(zagPBSyncBusy){clearTimeout(zagPBSyncTimer);zagPBSyncTimer=setTimeout(zagInitPBSync,1000);return;}zagPBSyncBusy=true;zagSetCloudPBStatus('Syncing PBs…');try{const key=zagPBMarkerKey(),cloud=await zagFetchCloudPBMap();zagFillMissingPBsFromCloud(cloud);const local=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(local));zagPBDirty.clear();zagSetCloudPBStatus('PB cloud sync is up to date.');try{if(typeof zagQueueRepSync==='function')zagQueueRepSync()}catch(_){}}catch(e){console.warn('PB cloud sync failed',e);zagSetCloudPBStatus('PB sync will retry when you are online.');}finally{zagPBSyncBusy=false;zagQueuePublishPBs()}}
+// Groups show exactly the PBs on this phone's Maxes page (main gym).
+let zagPublishPBTimer=null;
+function zagCurrentPBValues(){const out={};Object.keys(st.max||{}).sort().forEach(function(ex){const kg=Number(st.max[ex]||0);if(Number.isFinite(kg)&&kg>0)out[zagCanon(ex)]=Math.max(out[zagCanon(ex)]||0,Math.round(kg*1000)/1000)});return out}
+async function zagPublishCurrentPBs(){
+ if(!zagSb||!zagSession?.user)return;
+ const vals=zagCurrentPBValues(),sig=JSON.stringify(vals),k='zagCurrentPBsV1:'+zagSession.user.id;
+ if(localStorage.getItem(k)===sig)return;
+ const {error}=await zagSb.from('current_pbs').upsert({user_id:zagSession.user.id,pb_values:vals,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+ if(error){console.warn('Current PBs not published',error.message);return}
+ localStorage.setItem(k,sig);
+}
+function zagQueuePublishPBs(){clearTimeout(zagPublishPBTimer);zagPublishPBTimer=setTimeout(function(){zagPublishCurrentPBs().catch(function(){})},800)}
 function zagQueuePBSync(){if(zagPBSyncSuppress||!zagSession?.user)return;clearTimeout(zagPBSyncTimer);zagPBSyncTimer=setTimeout(zagInitPBSync,900)}
 
 // v17: exact local-state cloud backup.
@@ -5358,6 +5389,7 @@ function zagRepFmt(n){n=Number(n)||0;return (Number.isInteger(n)?n:n.toFixed(1))
 function zagRepCheck(){
  const c=groupCreateState||{};if(!c.reps)return true;
  const list=(Array.isArray(c.repChallenges)?c.repChallenges:[]);
+ const seen={};for(const x of list){const k=x.exercise+'|'+Math.round(Number(x.kg)*1000)/1000;if(Number(x.kg)>0&&seen[k]){alert(x.exercise+' is in Reps twice at the same weight. Change one of the weights.');return false}seen[k]=1}
  if(!list.length){alert('Reps is switched on: pick at least one exercise and set its weight (or switch Reps off).');return false}
  if(list.some(function(x){return !(Number(x.kg)>0)})){alert('Set a weight for every Reps exercise.');return false}
  return true;
@@ -5372,7 +5404,7 @@ function zagRepRenderPanel(){
  const chosen=new Set(list.map(function(x){return x.exercise}));
  let picker='';
  if(c.repPickerOpen){
-  const names=allGroupExerciseNames().map(zagCanon).filter(function(n,i,a){return a.indexOf(n)===i&&!chosen.has(n)});
+  const names=allGroupExerciseNames().map(zagCanon).filter(function(n,i,a){return a.indexOf(n)===i});
   picker='<div class=zagRepList>'+names.map(function(n){return '<button type=button class=groupExercisePill onclick="zagRepAdd(\''+q(n)+'\')">'+esc(n)+'</button>'}).join('')+'</div>';
  }
  host.innerHTML=(rows||'<div class=zagRepEmpty>No exercises yet — select one and set the weight.</div>')+
@@ -5537,7 +5569,7 @@ async function zagRepSaveMine(idx){
    try{
      const r=await zagSb.rpc("zag_group_members",{group_id_input:id});
      if(!r.error&&Array.isArray(r.data)){
-       return r.data.map(m=>({id:m.user_id,name:zagNoEmail(m.display_name||m.username)||"Member",username:zagNoEmail(m.username||""),bw:Number(m.bodyweight_kg)||0,vals:zagCanonVals((m.pb_values&&typeof m.pb_values==="object")?m.pb_values:{}),role:m.role||((g?.owner_id===m.user_id)?"owner":"member"),streak:Number(m.streak)||0,prs:Number(m.pr_count)||0,trend:0}));
+       return r.data.map(m=>({id:m.user_id,name:zagNoEmail(m.display_name||m.username)||"Member",username:zagNoEmail(m.username||""),bw:Number(m.bodyweight_kg)||0,vals:zagCanonValsPreferCurrent((m.pb_values&&typeof m.pb_values==="object")?m.pb_values:{}),role:m.role||((g?.owner_id===m.user_id)?"owner":"member"),streak:Number(m.streak)||0,prs:Number(m.pr_count)||0,trend:0}));
      }
    }catch(_){}
    let ms=[];try{const mr=await zagSb.from("group_members").select("user_id,role").eq("group_id",id);if(!mr.error)ms=mr.data||[]}catch(_){}
@@ -5545,7 +5577,7 @@ async function zagRepSaveMine(idx){
    const ids=[...new Set(ms.map(x=>x.user_id).filter(Boolean))];if(!ids.length)return [];
    let profiles=[],pbs=[];try{const a=await zagSb.from("profiles").select("id,username,display_name,bodyweight_kg,streak").in("id",ids);if(!a.error)profiles=a.data||[]}catch(_){}
    try{const b=await zagSb.from("personal_bests").select("user_id,exercise_name,weight_kg,reps,achieved_at").in("user_id",ids).order("achieved_at",{ascending:true});if(!b.error)pbs=b.data||[]}catch(_){}
-   return ms.map(m=>{const pr=profiles.find(x=>x.id===m.user_id)||{},mine=pbs.filter(x=>x.user_id===m.user_id),latest={};mine.forEach(x=>{latest[x.exercise_name]=Number(x.weight_kg)||0});const vals=zagCanonVals(latest);return {id:m.user_id,name:zagNoEmail(pr.display_name||pr.username)||"Member",username:zagNoEmail(pr.username||""),bw:Number(pr.bodyweight_kg)||0,vals,role:m.role||"member",streak:Number(pr.streak)||0,prs:mine.length,trend:0}});
+   return ms.map(m=>{const pr=profiles.find(x=>x.id===m.user_id)||{},mine=pbs.filter(x=>x.user_id===m.user_id),latest={};mine.forEach(x=>{latest[x.exercise_name]=Number(x.weight_kg)||0});const vals=zagCanonValsPreferCurrent(latest);return {id:m.user_id,name:zagNoEmail(pr.display_name||pr.username)||"Member",username:zagNoEmail(pr.username||""),bw:Number(pr.bodyweight_kg)||0,vals,role:m.role||"member",streak:Number(pr.streak)||0,prs:mine.length,trend:0}});
  }
  function totalOf(m){return Object.values(m.vals||{}).reduce((n,v)=>n+(Number(v)||0),0)}
  function zagOnlineEmblemHTML(g){

@@ -83,6 +83,26 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   });
   ok(JSON.stringify(sync.br) === '[150]' && JSON.stringify(sync.direct) === '[155]', 'PBs the cloud is missing are uploaded (no more stuck 170 / 0)', sync);
   ok(/group_joins_enabled/.test(fs.readFileSync(path.join(root, 'index.html'), 'utf8')) && await S(() => st.notifications.groupJoins === true), 'new group member alerts setting is on by default');
+
+  // 1.3: the Maxes page is the source of truth. Cloud zeros never wipe it; groups get the Maxes list.
+  const src = await S(async () => {
+    const rows = [{ exercise_name: 'Barbell Row', weight_kg: 170, reps: 1, achieved_at: '2026-09-30T00:00:00Z' }, { exercise_name: 'Barbell Row', weight_kg: 0, reps: null, achieved_at: '2026-12-08T00:00:00Z' }, { exercise_name: 'Squats', weight_kg: 0, reps: null, achieved_at: '2026-12-08T00:00:00Z' }, { exercise_name: 'Leg Extension', weight_kg: 80, reps: 1, achieved_at: '2026-12-01T00:00:00Z' }];
+    const inserts = [], published = [];
+    const q = (t) => { const o = { select() { return o }, eq() { return o }, in() { return o }, order() { return o },
+      then(res) { res({ data: rows.slice(), error: null }) }, insert(rs) { (Array.isArray(rs) ? rs : [rs]).forEach(x => { inserts.push(x.exercise_name + '=' + x.weight_kg); rows.push({ ...x }); }); return Promise.resolve({ error: null }) },
+      upsert(r) { if (t === 'current_pbs') published.push(r); return Promise.resolve({ error: null }) }, update() { return { eq: async () => ({ error: null }) } } }; return o };
+    const keep = zagSb; zagSb = { from: q, rpc: async () => ({ data: null, error: null }), auth: keep.auth };
+    zagSession = { user: { id: 'u9' } };
+    st.max = { 'Barbell Row': 150, 'Squats': 140 }; st.repsAtMax = { 'Barbell Row': 3, 'Squats': 1 };
+    localStorage.setItem('zagPbCloudV14:u9', zagPBSignature());  // the bad old "already synced" marker
+    await zagInitPBSync(); await new Promise(r => setTimeout(r, 1200));
+    const out = { max: JSON.stringify(st.max), inserts: inserts.slice().sort(), pub: published.length ? published[published.length - 1].pb_values : null };
+    zagSb = keep; zagSession = null; return out;
+  });
+  ok(src.max === JSON.stringify({ 'Barbell Row': 150, 'Squats': 140, 'Leg Extension': 80 }), 'cloud zeros never wipe the Maxes page; a missing PB is filled from the cloud', src);
+  ok(JSON.stringify(src.inserts) === '["Barbell Row=150","Squats=140"]', 'the real PBs are uploaded (no zeros)', src);
+  ok(src.pub && src.pub['Barbell Row'] === 150 && src.pub['Squats'] === 140 && src.pub['Leg Extension'] === 80, 'groups get exactly the Maxes-page list', src);
+  ok(await S(() => JSON.stringify(zagCanonValsPreferCurrent({ 'DB Preacher Curl': 60, 'Dumbbell Preacher Curl': 32.5 })) === '{"Dumbbell Preacher Curl":32.5}'), 'an old exercise name no longer beats the current one (preacher 60 vs 32.5)');
   ok(errors.length === 0, 'no script errors', errors);
   await browser.close(); server.close();
   console.log(`\n${pass} checks passed, ${fail} failed`); process.exit(fail ? 1 : 0);

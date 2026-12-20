@@ -76,6 +76,19 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   // A new logged workout raises it automatically.
   await S(() => { st.history.push({ date: '02/12/2026', at: Date.now(), sets: [{ exercise: 'Bench Press Flat', kg: 100, reps: 11 }] }); return zagSyncRepBests(); });
   ok(await S(() => window.__db.rep_bests.find(r => r.user_id === 'me1').reps === 11), 'a newly logged set at that weight updates my reps');
+
+  // Same exercise at two weights
+  await S(() => { closeModal(); zagEditOnlineGroup(); }); await page.waitForTimeout(80);
+  await S(() => document.querySelector('#gRepsPanel .zagRepPickHead').click());
+  ok(await S(() => [...document.querySelectorAll('#gRepsPanel .groupExercisePill')].some(b => b.textContent === 'Bench Press Flat')), 'an exercise already in Reps can be picked again');
+  await S(() => [...document.querySelectorAll('#gRepsPanel .groupExercisePill')].find(b => b.textContent === 'Bench Press Flat').click());
+  const ins = await page.$$('#gRepsPanel .zagRepRow input'); await ins[1].fill('100');
+  await S(() => { window.__db.updates = []; return zagSaveOnlineGroupEdit(); }); await page.waitForTimeout(150);
+  ok(await S(() => window.__db.updates.length === 0), 'the same exercise twice at the same weight is refused');
+  await ins[1].fill('120'); await S(() => zagSaveOnlineGroupEdit()); await page.waitForTimeout(600);
+  ok(await S(() => JSON.stringify(window.__db.updates[0]?.rep_challenges) === '[{"exercise":"Bench Press Flat","kg":100},{"exercise":"Bench Press Flat","kg":120}]'), 'Bench Press Flat saved at 100 kg and 120 kg', await S(() => window.__db.updates));
+  await S(() => zagRenderRealGroup('reps', '1')); await page.waitForTimeout(80);
+  ok(await S(() => [...document.querySelectorAll('.exerciseTabStrip .exerciseTab')].map(b => b.textContent).join('|') === 'Bench Press Flat · 100 kg|Bench Press Flat · 120 kg'), 'both weights get their own leaderboard');
   ok(/create table if not exists public\.rep_bests/.test(fs.readFileSync(path.join(root, 'supabase/005_rep_challenges.sql'), 'utf8')), 'server SQL file included');
   ok(errors.length === 0, 'no script errors', errors);
   await browser.close(); server.close();
