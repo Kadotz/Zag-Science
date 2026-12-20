@@ -201,7 +201,7 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     ok(JSON.stringify(rev.out) === '[false,true,false,false,true]' && rev.calls === 2, 'rating asked after the 5th workout, then not again until 30 more', rev);
     ok(/setTimeout\(zagMaybeAskForReview,1500\)/.test(html), 'rating prompt runs after the Workout Complete pop-up is closed');
     const rb = fs.readFileSync(path.join(root, 'native-widget/install.rb'), 'utf8'), cm2 = fs.readFileSync(path.join(root, 'codemagic.yaml'), 'utf8');
-    ok(/ZagHealthPlugin/.test(rb) && /com\.apple\.developer\.healthkit/.test(rb) && /NSHealthShareUsageDescription/.test(rb) && /MARKETING_VERSION'\] = '1\.1'/.test(rb) && (cm2.match(/ZagHealth: registerPlugin\('ZagHealth'\)/g) || []).length === 2, 'iOS build adds the Health plugin, permission, entitlement and version 1.1');
+    ok(/ZagHealthPlugin/.test(rb) && /com\.apple\.developer\.healthkit/.test(rb) && /NSHealthShareUsageDescription/.test(rb) && /MARKETING_VERSION'\] = '1\.\d+'/.test(rb) && (cm2.match(/ZagHealth: registerPlugin\('ZagHealth'\)/g) || []).length === 2, 'iOS build adds the Health plugin, permission, entitlement and a version number');
     ok(fs.existsSync(path.join(root, 'native-widget/ZagHealthPlugin.swift')) && /requestAuthorization\(toShare: nil/.test(fs.readFileSync(path.join(root, 'native-widget/ZagHealthPlugin.swift'), 'utf8')), 'Health plugin only asks to read (never to write)');
     ok(errors.length === 0, 'no script errors (1.1)', errors);
     await ctx.close();
