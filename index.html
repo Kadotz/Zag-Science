@@ -5094,7 +5094,7 @@ function zagSetCloudPBStatus(t){const el=document.getElementById('zagCloudPBStat
 async function zagFetchCloudPBMap(){if(!zagSb||!zagSession?.user)return{};const {data,error}=await zagSb.from('personal_bests').select('exercise_name,weight_kg,reps,achieved_at,created_at').eq('user_id',zagSession.user.id).order('achieved_at',{ascending:true});if(error)throw error;const latest={};(data||[]).forEach(r=>{latest[r.exercise_name]={kg:Number(r.weight_kg||0),reps:r.reps==null?null:Number(r.reps)}});/* Rows saved under an old exercise name count towards the canonical name. Same rule as on the phone: a retired name never overrides the current name; for names that were still selectable the stronger row wins. */const out={};Object.keys(latest).forEach(n=>{const c=zagCanon(n),v=latest[n],cur=out[c];if(n!==c&&Object.prototype.hasOwnProperty.call(latest,c)&&!Object.prototype.hasOwnProperty.call(ZAG_LIVE_DUPLICATES,n))return;if(!cur||v.kg>cur.kg||(v.kg===cur.kg&&Number(v.reps||0)>Number(cur.reps||0)))out[c]=v});return out}
 async function zagUploadPBDifferences(cloud){const local=zagPBMap(),rows=[];for(const [ex,v] of Object.entries(local)){const c=cloud[ex];if(!c||Number(c.kg)!==Number(v.kg)||Number(c.reps||0)!==Number(v.reps||0))rows.push({user_id:zagSession.user.id,exercise_name:ex,weight_kg:v.kg,reps:v.reps,achieved_at:new Date().toISOString()})}if(rows.length){const {error}=await zagSb.from('personal_bests').insert(rows);if(error)throw error}return local}
 function zagApplyCloudPBMap(cloud){zagPBSyncSuppress=true;st.repsAtMax=st.repsAtMax||{};Object.entries(cloud).forEach(([ex,v])=>{if(zagPBDirty.has(ex))return;st.max[ex]=Number(v.kg||0);if(v.reps!=null)st.repsAtMax[ex]=Number(v.reps)});zagRestoreManualPBs();zagRepairPBsFromHistory();localStorage.setItem('zagScienceV2',JSON.stringify(st));zagPBSyncSuppress=false}
-async function zagInitPBSync(){if(!zagSb||!zagSession?.user)return;if(zagPBSyncBusy){clearTimeout(zagPBSyncTimer);zagPBSyncTimer=setTimeout(zagInitPBSync,1000);return;}zagPBSyncBusy=true;zagSetCloudPBStatus('Syncing PBs…');try{const key=zagPBMarkerKey(),marker=localStorage.getItem(key),cloud=await zagFetchCloudPBMap(),cloudHas=Object.keys(cloud).length>0,currentSig=zagPBSignature();if(!marker){if(cloudHas){zagMergeCloudPBMap(cloud);const merged=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(merged));zagPBDirty.clear();}else{const local=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(local));zagPBDirty.clear();}}else if(currentSig!==marker){const local=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(local));zagPBDirty.clear();}else if(cloudHas){const cloudSig=zagPBSignature(cloud);if(cloudSig!==marker){zagApplyCloudPBMap(cloud);const local=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(local));}}zagSetCloudPBStatus('PB cloud sync is up to date.');}catch(e){console.warn('PB cloud sync failed',e);zagSetCloudPBStatus('PB sync will retry when you are online.');}finally{zagPBSyncBusy=false}}
+async function zagInitPBSync(){if(!zagSb||!zagSession?.user)return;if(zagPBSyncBusy){clearTimeout(zagPBSyncTimer);zagPBSyncTimer=setTimeout(zagInitPBSync,1000);return;}zagPBSyncBusy=true;zagSetCloudPBStatus('Syncing PBs…');try{const key=zagPBMarkerKey(),marker=localStorage.getItem(key),cloud=await zagFetchCloudPBMap(),cloudHas=Object.keys(cloud).length>0,currentSig=zagPBSignature();if(!marker){if(cloudHas){zagMergeCloudPBMap(cloud);const merged=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(merged));zagPBDirty.clear();}else{const local=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(local));zagPBDirty.clear();}}else if(currentSig!==marker){const local=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(local));zagPBDirty.clear();}else if(cloudHas){const cloudSig=zagPBSignature(cloud);if(cloudSig!==marker){zagApplyCloudPBMap(cloud);const local=await zagUploadPBDifferences(cloud);localStorage.setItem(key,zagPBSignature(local));}}zagSetCloudPBStatus('PB cloud sync is up to date.');try{if(typeof zagQueueRepSync==='function')zagQueueRepSync()}catch(_){}}catch(e){console.warn('PB cloud sync failed',e);zagSetCloudPBStatus('PB sync will retry when you are online.');}finally{zagPBSyncBusy=false}}
 function zagQueuePBSync(){if(zagPBSyncSuppress||!zagSession?.user)return;clearTimeout(zagPBSyncTimer);zagPBSyncTimer=setTimeout(zagInitPBSync,900)}
 
 // v17: exact local-state cloud backup.
@@ -5326,6 +5326,147 @@ if ('serviceWorker' in navigator) {
 .zagOnlineAvatar{width:36px;height:36px;border:1.5px solid #d43cf1;border-radius:50%;display:grid;place-items:center;font-weight:900}
 .zagGroupActions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 </style>
+<style id="zag-reps-style">
+.zagRepsBox .zagRepsHint{font-size:11px;font-weight:600;color:#b994cf;margin-left:6px}
+.zagRepsPanel:empty{display:none}
+.zagRepsPanel{margin-top:8px;cursor:default}
+.zagRepPickHead{display:flex;justify-content:space-between;align-items:center;border:1px solid #6b2a8a;border-radius:9px;padding:10px 11px;background:#0b0915;font-weight:800;font-size:13px;cursor:pointer}
+.zagRepRow{display:grid;grid-template-columns:1fr 92px 34px;gap:7px;align-items:center;margin:7px 0}
+.zagRepRow .zagRepName{font-size:12.5px;font-weight:800;line-height:1.25}
+.zagRepRow input{width:100%;box-sizing:border-box;font-size:16px;padding:8px 6px;text-align:center}
+.zagRepRow .zagRepUnit{font-size:10px;color:#b994cf;text-align:center;margin-top:2px}
+.zagRepRow button{height:34px;border-radius:8px}
+.zagRepList{max-height:260px;overflow:auto;margin-top:6px}
+.zagRepEmpty{font-size:11.5px;color:#b994cf;margin:6px 2px}
+.zagRepsMine{display:flex;gap:8px;align-items:center;justify-content:space-between;border:1px solid #6b2a8a;border-radius:12px;padding:10px 12px;margin:10px 0;background:#0e0a18}
+.zagRepsMine b{font-size:15px}
+</style>
+<script id="zag-reps-challenges">
+// ---- Reps group challenges (1.3) ----
+// A group can set exercises at a fixed weight; members race for the most reps at exactly that weight.
+// Reps come from logged workouts automatically, and members can also type in their best.
+function zagRepClean(list){
+ const out=[],seen=new Set();
+ (Array.isArray(list)?list:[]).forEach(function(c){
+  if(!c||typeof c.exercise!=='string')return;const ex=zagCanon(c.exercise.trim());const kg=Math.round(Number(c.kg)*1000)/1000;
+  if(!ex||!(kg>0))return;const k=ex+'|'+kg;if(seen.has(k))return;seen.add(k);out.push({exercise:ex,kg:kg});
+ });
+ return out;
+}
+function zagRepKey(ex,kg){return zagCanon(ex)+'|'+(Math.round(Number(kg)*1000)/1000)}
+function zagRepFmt(n){n=Number(n)||0;return (Number.isInteger(n)?n:n.toFixed(1))+' rep'+(n===1?'':'s')}
+function zagRepCheck(){
+ const c=groupCreateState||{};if(!c.reps)return true;
+ const list=(Array.isArray(c.repChallenges)?c.repChallenges:[]);
+ if(!list.length){alert('Reps is switched on: pick at least one exercise and set its weight (or switch Reps off).');return false}
+ if(list.some(function(x){return !(Number(x.kg)>0)})){alert('Set a weight for every Reps exercise.');return false}
+ return true;
+}
+function zagRepRenderPanel(){
+ const host=document.getElementById('gRepsPanel');if(!host)return;
+ const c=groupCreateState||{};
+ if(!c.reps){host.innerHTML='';return}
+ const list=Array.isArray(c.repChallenges)?c.repChallenges:(c.repChallenges=[]);
+ const u=weightUnit();
+ const rows=list.map(function(x,i){return '<div class=zagRepRow><div class=zagRepName>'+esc(x.exercise)+'</div><div><input class=cell type=number inputmode=decimal step=0.5 min=0 placeholder="Weight" value="'+(x.kg>0?esc(kgToDisplay(x.kg)):'')+'" oninput="zagRepSetWeight('+i+',this.value)"><div class=zagRepUnit>'+u+'</div></div><button type=button class=btn onclick="zagRepRemove('+i+')" aria-label="Remove">✕</button></div>'}).join('');
+ const chosen=new Set(list.map(function(x){return x.exercise}));
+ let picker='';
+ if(c.repPickerOpen){
+  const names=allGroupExerciseNames().map(zagCanon).filter(function(n,i,a){return a.indexOf(n)===i&&!chosen.has(n)});
+  picker='<div class=zagRepList>'+names.map(function(n){return '<button type=button class=groupExercisePill onclick="zagRepAdd(\''+q(n)+'\')">'+esc(n)+'</button>'}).join('')+'</div>';
+ }
+ host.innerHTML=(rows||'<div class=zagRepEmpty>No exercises yet — select one and set the weight.</div>')+
+  '<div class=zagRepPickHead onclick="zagRepTogglePicker()"><span>Select exercises</span><span>'+(c.repPickerOpen?'⌃':'⌄')+'</span></div>'+picker;
+}
+function zagRepTogglePicker(){groupCreateState.repPickerOpen=!groupCreateState.repPickerOpen;zagRepRenderPanel()}
+function zagRepAdd(name){const l=groupCreateState.repChallenges||(groupCreateState.repChallenges=[]);l.push({exercise:name,kg:0});groupCreateState.repPickerOpen=false;zagRepRenderPanel();setTimeout(function(){const ins=document.querySelectorAll('#gRepsPanel .zagRepRow input');const last=ins[ins.length-1];if(last)last.focus()},30)}
+function zagRepRemove(i){(groupCreateState.repChallenges||[]).splice(i,1);zagRepRenderPanel()}
+function zagRepSetWeight(i,v){const l=groupCreateState.repChallenges||[];if(!l[i])return;const kg=Number(displayToKg(v));l[i].kg=Number.isFinite(kg)&&kg>0?kg:0}
+(function(){
+ const baseSync=window.syncGroupCreateUI;
+ window.syncGroupCreateUI=function(){
+  if(typeof baseSync==='function')baseSync.apply(this,arguments);
+  const c=groupCreateState||{};
+  document.getElementById('gRepsOuter')?.classList.toggle('selected',!!c.reps);
+  zagRepRenderPanel();
+ };
+ try{syncGroupCreateUI=window.syncGroupCreateUI}catch(_){}
+})();
+// Best reps logged at exactly a weight (±0.3 kg so a 220 lb set counts for a 100 kg challenge).
+function zagRepLoggedBest(ex,kg){
+ ex=zagCanon(ex);kg=Number(kg);let best=0;
+ (Array.isArray(st.history)?st.history:[]).forEach(function(h){(h&&Array.isArray(h.sets)?h.sets:[]).forEach(function(s){
+  if(!s||typeof s.exercise!=='string'||zagCanon(s.exercise)!==ex)return;
+  const k=Number(s.kg),r=Number(s.reps);if(!(k>0)||!(r>0)||Math.abs(k-kg)>0.3)return;
+  if(typeof zagValidLoggedSet==='function'&&!zagValidLoggedSet(s.exercise,k,r))return;
+  if(r>best)best=r;
+ })});
+ return best;
+}
+function zagRepAllChallenges(){
+ const out=[];Object.values(st.onlineGroupConfigs||{}).forEach(function(c){if(c&&c.reps)zagRepClean(c.repChallenges).forEach(function(x){out.push(x)})});
+ return zagRepClean(out);
+}
+let zagRepSyncTimer=null;
+async function zagSyncRepBests(list){
+ if(!zagSb||!zagSession?.user)return;
+ list=zagRepClean(list||zagRepAllChallenges());if(!list.length)return;
+ st.repManual=st.repManual&&typeof st.repManual==='object'?st.repManual:{};
+ st.repSynced=st.repSynced&&typeof st.repSynced==='object'?st.repSynced:{};
+ const rows=[];
+ list.forEach(function(x){
+  const key=zagRepKey(x.exercise,x.kg),logged=zagRepLoggedBest(x.exercise,x.kg),manual=st.repManual[key];
+  const reps=Math.max(logged,Number(manual)||0);
+  const sig=logged+'/'+(manual==null?'':manual);
+  if(st.repSynced[key]===sig)return;
+  rows.push({key,sig,row:{user_id:zagSession.user.id,exercise_name:x.exercise,weight_kg:x.kg,reps:reps,logged_reps:logged,manual_reps:manual==null?null:Number(manual),updated_at:new Date().toISOString()}});
+ });
+ if(!rows.length)return;
+ const {error}=await zagSb.from('rep_bests').upsert(rows.map(function(r){return r.row}),{onConflict:'user_id,exercise_name,weight_kg'});
+ if(error){console.warn('Rep sync failed',error.message);return}
+ rows.forEach(function(r){st.repSynced[r.key]=r.sig});save();
+}
+function zagQueueRepSync(){clearTimeout(zagRepSyncTimer);zagRepSyncTimer=setTimeout(function(){zagSyncRepBests().catch(function(){})},2500)}
+window.zagGroupReps={};
+async function zagLoadGroupReps(gid){
+ const cfg=(st.onlineGroupConfigs||{})[gid]||{};
+ const list=cfg.reps?zagRepClean(cfg.repChallenges):[];
+ window.zagGroupReps[gid]={};
+ if(!list.length)return;
+ try{await zagSyncRepBests(list)}catch(_){}
+ const r=await zagSb.rpc('zag_group_rep_bests',{group_id_input:gid});
+ if(r.error){console.warn('Group reps unavailable',r.error.message);return}
+ const map={};(r.data||[]).forEach(function(x){const k=zagRepKey(x.exercise_name,x.weight_kg);(map[x.user_id]=map[x.user_id]||{})[k]=Number(x.reps)||0});
+ window.zagGroupReps[gid]=map;
+}
+function zagRepsBoardHTML(g,people,list,idx,podium,memberTable){
+ if(!list.length)return '<div class=small>No rep challenges set.</div>';
+ if(idx<0||idx>=list.length)idx=0;
+ const ch=list[idx],key=zagRepKey(ch.exercise,ch.kg),map=(window.zagGroupReps||{})[g.id]||{};
+ const me=zagSession?.user?.id;
+ if(me){const mine=Math.max(zagRepLoggedBest(ch.exercise,ch.kg),Number((st.repManual||{})[key])||0);map[me]=map[me]||{};if(mine>(map[me][key]||0))map[me][key]=mine}
+ const score=function(m){return Number((map[m.id]||{})[key])||0};
+ const strip='<div class=exerciseTabStrip>'+list.map(function(x,i){return '<button class="exerciseTab '+(i===idx?'sel':'')+'" onclick="zagRenderRealGroup(\'reps\',\''+i+'\')">'+esc(x.exercise)+' · '+esc(weightText(x.kg))+'</button>'}).join('')+'</div>';
+ const myReps=me?score({id:me}):0;
+ const mine='<div class=zagRepsMine><div><div class=small>Your best at '+esc(weightText(ch.kg))+'</div><b>'+esc(zagRepFmt(myReps))+'</b></div><button type=button class=btn onclick="zagRepEnterMine('+idx+')">Enter my reps</button></div>';
+ return strip+mine+podium(people,score,zagRepFmt)+memberTable(ch.exercise+' × '+weightText(ch.kg),people,score,zagRepFmt);
+}
+function zagRepEnterMine(idx){
+ const g=window.zagRealCurrentGroup;if(!g)return;const cfg=(st.onlineGroupConfigs||{})[g.id]||{};const list=zagRepClean(cfg.repChallenges);const ch=list[idx];if(!ch)return;
+ const key=zagRepKey(ch.exercise,ch.kg),logged=zagRepLoggedBest(ch.exercise,ch.kg),cur=(st.repManual||{})[key];
+ modal('Your reps',`<div class=note style="font-size:13px;line-height:1.5"><b style="color:#fff">${esc(ch.exercise)} at ${esc(weightText(ch.kg))}</b><br>Most reps you've done in one set at exactly this weight.${logged?`<br>From your logged workouts: <b style="color:#fff">${esc(zagRepFmt(logged))}</b> (your score can't go below this).`:''}</div><input id=zagRepMineInput class=cell type=number inputmode=decimal step=0.5 min=0 style="width:100%;box-sizing:border-box;font-size:18px;padding:10px;text-align:center;margin:10px 0" value="${cur!=null?esc(cur):''}" placeholder="Reps"><button class=pick onclick="zagRepSaveMine(${idx})">Save</button>`);
+ setTimeout(function(){document.getElementById('zagRepMineInput')?.focus()},80);
+}
+async function zagRepSaveMine(idx){
+ const g=window.zagRealCurrentGroup;if(!g)return;const cfg=(st.onlineGroupConfigs||{})[g.id]||{};const ch=zagRepClean(cfg.repChallenges)[idx];if(!ch)return;
+ const raw=(document.getElementById('zagRepMineInput')?.value||'').trim();const n=Number(raw);
+ if(raw===''||!Number.isFinite(n)||n<0||n>500||Math.round(n*2)!==n*2){alert('Enter your reps (whole or half reps).');return}
+ st.repManual=st.repManual||{};st.repManual[zagRepKey(ch.exercise,ch.kg)]=n;save();
+ try{await zagSyncRepBests([ch])}catch(_){}
+ closeModal();try{await zagLoadGroupReps(g.id)}catch(_){}
+ zagRenderRealGroup('reps',String(idx));
+}
+</script>
 <script id="zagOnlineGroupsV22">
 (function(){
  let cache=[];
@@ -5475,10 +5616,11 @@ if ('serviceWorker' in navigator) {
    <div class=zagGroupActions><button class=pick onclick=zagCreateOnlineGroupModal()>Create Group</button><button class=pick onclick=zagJoinOnlineGroupModal()>Join Group</button></div>`;
  }
  window.zagCreateOnlineGroupModal=function(){
-   groupCreateState={combined:true,bodyweight:true,individual:true,ratioCombined:true,ratioIndividual:true,emblem:"",selectedExercises:new Set()};
+   groupCreateState={combined:true,bodyweight:true,individual:true,ratioCombined:true,ratioIndividual:true,emblem:"",selectedExercises:new Set(),reps:false,repChallenges:[],repPickerOpen:false};
    modal("Create Group",`<div class="zagEditGroupTopRow"><button type="button" class="zagGroupImageBox" onclick="zagChooseGroupImage()" aria-label="Choose group emblem"><span class="zagGroupImagePlaceholder"></span></button><input id=onlineGroupName class="cell groupCreateTop" style="width:100%;padding:10px;font-size:13px" placeholder="Group name"></div>
    <div class="groupModeGrid zagHideWhilePicking"><div id=gCombinedBox class=groupSelectBox onclick="toggleGroupMode('combined')">Combined Weight</div><div id=gIndividualBox class=groupSelectBox onclick="toggleGroupMode('individual')">Individual Exercise</div></div>
    <div id=gRatioOuter class=bodyRatioBox onclick="toggleGroupMode('bodyweight')"><div class=bodyRatioTitle>Bodyweight Ratio</div><div class=ratioMiniGrid><div id=gRatioCombined class=ratioMini onclick="event.stopPropagation();toggleGroupMode('ratioCombined')">Combined Weight</div><div id=gRatioIndividual class=ratioMini onclick="event.stopPropagation();toggleGroupMode('ratioIndividual')">Individual Exercise</div></div></div>
+   <div id=gRepsOuter class="bodyRatioBox zagRepsBox" onclick="toggleGroupMode('reps')"><div class=bodyRatioTitle>Reps <span class=zagRepsHint>Most reps at a set weight</span></div><div id=gRepsPanel class=zagRepsPanel onclick="event.stopPropagation()"></div></div>
    <div class="exerciseChooser zagHideWhilePicking"><div class=exerciseChooserHead onclick="toggleExerciseChooser()"><span>Exercises <span id=gExerciseCount class=exerciseCount></span></span><span id=gExerciseArrow>⌄</span></div><div id=gExerciseList class="exerciseChooserList"></div></div>
    <button id=zagCreateBtn class="pick createGroupAction zagHideWhilePicking" onclick=zagCreateOnlineGroup()>Create Group</button>`);
    renderGroupExercisePicker();syncGroupCreateUI();
@@ -5489,7 +5631,8 @@ if ('serviceWorker' in navigator) {
    let created=null;
    try{
      const u=await ensureSession();if(!u)throw new Error("Your sign-in session has expired.");
-     let payload={name,owner_id:u.id,invite_code:code(),emblem:groupCreateState.emblem||null,combined:!!groupCreateState.combined,bodyweight:!!groupCreateState.bodyweight,individual:!!groupCreateState.individual,ratio_combined:!!groupCreateState.ratioCombined,ratio_individual:!!groupCreateState.ratioIndividual,exercises:[...(groupCreateState.selectedExercises||new Set())]};
+     let payload={name,owner_id:u.id,invite_code:code(),emblem:groupCreateState.emblem||null,combined:!!groupCreateState.combined,bodyweight:!!groupCreateState.bodyweight,individual:!!groupCreateState.individual,ratio_combined:!!groupCreateState.ratioCombined,ratio_individual:!!groupCreateState.ratioIndividual,exercises:[...(groupCreateState.selectedExercises||new Set())],reps:!!groupCreateState.reps,rep_challenges:zagRepClean(groupCreateState.repChallenges)};
+     if(!zagRepCheck())throw new Error("Reps needs at least one exercise with a weight.");
      let r=await zagSb.from("groups").insert(payload).select("*").single();
      if(r.error&&/column|schema cache/i.test(r.error.message||"")){payload={name,owner_id:u.id,invite_code:payload.invite_code,emblem:groupCreateState.emblem||null};r=await zagSb.from("groups").insert(payload).select("*").single();}
      if(r.error&&/emblem/i.test(r.error.message||"")){delete payload.emblem;r=await zagSb.from("groups").insert(payload).select("*").single();}
@@ -5526,7 +5669,8 @@ if ('serviceWorker' in navigator) {
        combined:!!groupCreateState.combined,bodyweight:!!groupCreateState.bodyweight,
        individual:!!groupCreateState.individual,ratioCombined:!!groupCreateState.ratioCombined,
        ratioIndividual:!!groupCreateState.ratioIndividual,emblem:groupCreateState.emblem||"",
-       exercises:[...(groupCreateState.selectedExercises||new Set())]
+       exercises:[...(groupCreateState.selectedExercises||new Set())],
+       reps:!!groupCreateState.reps,repChallenges:zagRepClean(groupCreateState.repChallenges)
      };
      save();
 
@@ -5599,10 +5743,11 @@ if ('serviceWorker' in navigator) {
    const g=window.zagRealCurrentGroup;if(!g)return;
    const c=(st.onlineGroupConfigs||{})[g.id]||{combined:true,bodyweight:true,individual:true,ratioCombined:true,ratioIndividual:true,exercises:allGroupExerciseNames()};
    const currentEmblem=g.emblem||c.emblem||"";
-   groupCreateState={combined:!!c.combined,bodyweight:!!c.bodyweight,individual:!!c.individual,ratioCombined:!!c.ratioCombined,ratioIndividual:!!c.ratioIndividual,emblem:currentEmblem,selectedExercises:new Set(c.exercises||[])};
+   groupCreateState={combined:!!c.combined,bodyweight:!!c.bodyweight,individual:!!c.individual,ratioCombined:!!c.ratioCombined,ratioIndividual:!!c.ratioIndividual,emblem:currentEmblem,selectedExercises:new Set(c.exercises||[]),reps:!!c.reps,repChallenges:zagRepClean(c.repChallenges),repPickerOpen:false};
    modal("Edit Group",`<div class="zagEditGroupTopRow"><button type="button" class="zagGroupImageBox" onclick="zagChooseGroupImage()" aria-label="Change group emblem">${currentEmblem?`<img class="zagGroupImagePreview" src="${zagEmblemSrc(currentEmblem)}" alt="">`:`<span class="zagGroupImagePlaceholder"></span>`}</button><input id=onlineEditGroupName class="cell groupCreateTop" style="width:100%;padding:10px;font-size:13px" value="${E(g.name)}" placeholder="Group name"></div>
    <div class=groupModeGrid><div id=gCombinedBox class=groupSelectBox onclick="toggleGroupMode('combined')">Combined Weight</div><div id=gIndividualBox class=groupSelectBox onclick="toggleGroupMode('individual')">Individual Exercise</div></div>
    <div id=gRatioOuter class=bodyRatioBox onclick="toggleGroupMode('bodyweight')"><div class=bodyRatioTitle>Bodyweight Ratio</div><div class=ratioMiniGrid><div id=gRatioCombined class=ratioMini onclick="event.stopPropagation();toggleGroupMode('ratioCombined')">Combined Weight</div><div id=gRatioIndividual class=ratioMini onclick="event.stopPropagation();toggleGroupMode('ratioIndividual')">Individual Exercise</div></div></div>
+   <div id=gRepsOuter class="bodyRatioBox zagRepsBox" onclick="toggleGroupMode('reps')"><div class=bodyRatioTitle>Reps <span class=zagRepsHint>Most reps at a set weight</span></div><div id=gRepsPanel class=zagRepsPanel onclick="event.stopPropagation()"></div></div>
    <div class=exerciseChooser><div class=exerciseChooserHead onclick="toggleExerciseChooser()"><span>Exercises <span id=gExerciseCount class=exerciseCount></span></span><span id=gExerciseArrow>⌄</span></div><div id=gExerciseList class="exerciseChooserList"></div></div>
    <button class="pick createGroupAction zagHideWhilePicking" onclick=zagSaveOnlineGroupEdit()>Save Group</button><button class="pick exileGroupBtn zagHideWhilePicking" onclick=zagConfirmLeaveGroup()>Leave Group</button><div id="zagLeaveGroupConfirm"></div><button class="pick exileGroupBtn zagHideWhilePicking" onclick=zagConfirmOnlineExile()>Exile Group</button><div id="zagOnlineExileConfirm"></div>`);
    renderGroupExercisePicker();syncGroupCreateUI();
@@ -5686,7 +5831,8 @@ if ('serviceWorker' in navigator) {
    }
  }; window.zagSaveOnlineGroupEdit=async function(){
    const g=window.zagRealCurrentGroup;if(!g)return;const name=(document.getElementById("onlineEditGroupName")?.value||"").trim();if(!name)return alert("Give your group a name first.");
-   let changes={name,emblem:groupCreateState.emblem||null,combined:!!groupCreateState.combined,bodyweight:!!groupCreateState.bodyweight,individual:!!groupCreateState.individual,ratio_combined:!!groupCreateState.ratioCombined,ratio_individual:!!groupCreateState.ratioIndividual,exercises:[...(groupCreateState.selectedExercises||new Set())]};
+   let changes={name,emblem:groupCreateState.emblem||null,combined:!!groupCreateState.combined,bodyweight:!!groupCreateState.bodyweight,individual:!!groupCreateState.individual,ratio_combined:!!groupCreateState.ratioCombined,ratio_individual:!!groupCreateState.ratioIndividual,exercises:[...(groupCreateState.selectedExercises||new Set())],reps:!!groupCreateState.reps,rep_challenges:zagRepClean(groupCreateState.repChallenges)};
+   if(!zagRepCheck())return;
    let r=await zagSb.from("groups").update(changes).eq("id",g.id).eq("owner_id",zagSession.user.id).select("*").single();
    if(r.error&&/column|schema cache/i.test(r.error.message||"")){changes={name,emblem:groupCreateState.emblem||null};r=await zagSb.from("groups").update(changes).eq("id",g.id).eq("owner_id",zagSession.user.id).select("*").single();}
    if(r.error&&/emblem/i.test(r.error.message||"")){delete changes.emblem;r=await zagSb.from("groups").update(changes).eq("id",g.id).eq("owner_id",zagSession.user.id).select("*").single();}
@@ -5694,13 +5840,15 @@ if ('serviceWorker' in navigator) {
    if(r.data)Object.assign(g,r.data);
    g.name=name;
    if(groupCreateState.emblem)g.emblem=groupCreateState.emblem;
-   st.onlineGroupConfigs=st.onlineGroupConfigs||{};st.onlineGroupConfigs[g.id]={combined:!!groupCreateState.combined,bodyweight:!!groupCreateState.bodyweight,individual:!!groupCreateState.individual,ratioCombined:!!groupCreateState.ratioCombined,ratioIndividual:!!groupCreateState.ratioIndividual,emblem:groupCreateState.emblem||"",exercises:[...(groupCreateState.selectedExercises||new Set())]};save();closeModal();await load();await zagOpenOnlineGroup(g.id);
+   st.onlineGroupConfigs=st.onlineGroupConfigs||{};st.onlineGroupConfigs[g.id]={combined:!!groupCreateState.combined,bodyweight:!!groupCreateState.bodyweight,individual:!!groupCreateState.individual,ratioCombined:!!groupCreateState.ratioCombined,ratioIndividual:!!groupCreateState.ratioIndividual,emblem:groupCreateState.emblem||"",exercises:[...(groupCreateState.selectedExercises||new Set())],reps:!!groupCreateState.reps,repChallenges:zagRepClean(groupCreateState.repChallenges)};save();closeModal();await load();await zagOpenOnlineGroup(g.id);
  }
  async function zagSharedGroupConfig(g){
    let local=(st.onlineGroupConfigs||{})[g.id]||{}, server={};
    try{const r=await zagSb.rpc("zag_group_config",{group_id_input:g.id});if(!r.error&&r.data)server=Array.isArray(r.data)?(r.data[0]||{}):r.data}catch(_){}
+   let repServer=null;try{const rr=await zagSb.from("groups").select("reps,rep_challenges").eq("id",g.id).maybeSingle();if(!rr.error&&rr.data)repServer=rr.data}catch(_){}
    const exercises=zagCanonList(local.exercises?.length?local.exercises:(Array.isArray(server.exercises)?server.exercises:[]));
-   const c={combined:local.combined??server.combined??true,bodyweight:local.bodyweight??server.bodyweight??true,individual:local.individual??server.individual??true,ratioCombined:local.ratioCombined??server.ratio_combined??true,ratioIndividual:local.ratioIndividual??server.ratio_individual??true,emblem:local.emblem||g.emblem||"",exercises};
+   const c={combined:local.combined??server.combined??true,bodyweight:local.bodyweight??server.bodyweight??true,individual:local.individual??server.individual??true,ratioCombined:local.ratioCombined??server.ratio_combined??true,ratioIndividual:local.ratioIndividual??server.ratio_individual??true,emblem:local.emblem||g.emblem||"",exercises,
+      reps:repServer?!!repServer.reps:!!local.reps,repChallenges:zagRepClean(repServer?repServer.rep_challenges:local.repChallenges)};
    st.onlineGroupConfigs=st.onlineGroupConfigs||{};st.onlineGroupConfigs[g.id]=c;save();return c;
  }
  window.zagOpenOnlineGroup=async function(id){
@@ -5710,13 +5858,15 @@ if ('serviceWorker' in navigator) {
    try{
      await zagSharedGroupConfig(g);
      const people=await realMembers(id);window.zagRealGroupPeople=people;window.zagRealCurrentGroup=g;
+     try{await zagLoadGroupReps(g.id)}catch(_){}
      const exercises=[...new Set(people.flatMap(m=>Object.keys(m.vals||{})))].sort();
      window.zagRenderRealGroup=function(view="total",ex="",bodyMode="combined"){
        const cfg=(st.onlineGroupConfigs||{})[g.id]||{combined:true,bodyweight:true,individual:true,ratioCombined:true,ratioIndividual:true,exercises:exercises};
        const allowed=(cfg.exercises&&cfg.exercises.length)?cfg.exercises:exercises;
        let mainTabs=[];if(cfg.combined)mainTabs.push(["total","Total"]);if(cfg.bodyweight)mainTabs.push(["bodyweight","Bodyweight"]);if(cfg.individual)mainTabs.push(["exercises","Individual Exercises"]);
+       const repList=zagRepClean(cfg.repChallenges);if(cfg.reps&&repList.length)mainTabs.push(["reps","Reps"]);
        if(!mainTabs.some(x=>x[0]===view))view=mainTabs[0]?.[0]||"total";
-       const tabs=`<div class=groupMainTabs>${mainTabs.map(x=>`<button class="groupMainTab ${view===x[0]?"sel":""}" onclick="zagRenderRealGroup('${x[0]}')">${x[1]}</button>`).join("")}</div>`;
+       const tabs=`<div class=groupMainTabs style="grid-template-columns:repeat(${Math.max(1,mainTabs.length)},1fr)">${mainTabs.map(x=>`<button class="groupMainTab ${view===x[0]?"sel":""}" onclick="zagRenderRealGroup('${x[0]}')">${x[1]}</button>`).join("")}</div>`;
        let body="";
        if(view==="bodyweight"){
          let modes=[];if(cfg.ratioCombined)modes.push(["combined","Combined Weight"]);if(cfg.ratioIndividual)modes.push(["individual","Individual Exercise"]);if(!modes.length)modes=[["combined","Combined Weight"],["individual","Individual Exercise"]];
@@ -5724,7 +5874,8 @@ if ('serviceWorker' in navigator) {
          const subtabs=`<div class=exerciseTabStrip>${modes.map(x=>`<button class="exerciseTab ${bodyMode===x[0]?"sel":""}" onclick="zagRenderRealGroup('bodyweight','${E(q(ex||allowed[0]||""))}','${x[0]}')">${x[1]}</button>`).join("")}</div>`;
          if(bodyMode==="individual"){let chosen=ex||allowed[0]||"";let strip=`<div class=exerciseTabStrip>${allowed.map(x=>`<button class="exerciseTab ${x===chosen?"sel":""}" onclick="zagRenderRealGroup('bodyweight','${E(q(x))}','individual')">${E(x)}</button>`).join("")}</div>`;let score=m=>m.bw?(Number(m.vals?.[chosen])||0)/m.bw:0;body=subtabs+strip+podium(people,score,x=>x.toFixed(2)+"×")+memberTable(chosen+" Bodyweight Ratio",people,score,x=>x.toFixed(2)+"×")}
          else{let score=m=>m.bw?allowed.reduce((n,x)=>n+(Number(m.vals?.[x])||0),0)/m.bw:0;body=subtabs+podium(people,score,x=>x.toFixed(2)+"×")+memberTable("Combined Bodyweight Ratio",people,score,x=>x.toFixed(2)+"×")}
-       }else if(view==="exercises"){let chosen=ex||allowed[0]||"";let strip=`<div class=exerciseTabStrip>${allowed.map(x=>`<button class="exerciseTab ${x===chosen?"sel":""}" onclick="zagRenderRealGroup('exercises','${E(q(x))}')">${E(x)}</button>`).join("")}</div>`;let score=m=>Number(m.vals?.[chosen])||0;body=strip+podium(people,score,weightText)+memberTable(chosen||"Exercise",people,score,weightText)}
+       }else if(view==="reps"){body=zagRepsBoardHTML(g,people,repList,Number(ex)||0,podium,memberTable)}
+       else if(view==="exercises"){let chosen=ex||allowed[0]||"";let strip=`<div class=exerciseTabStrip>${allowed.map(x=>`<button class="exerciseTab ${x===chosen?"sel":""}" onclick="zagRenderRealGroup('exercises','${E(q(x))}')">${E(x)}</button>`).join("")}</div>`;let score=m=>Number(m.vals?.[chosen])||0;body=strip+podium(people,score,weightText)+memberTable(chosen||"Exercise",people,score,weightText)}
        else {let score=m=>allowed.reduce((n,x)=>n+(Number(m.vals?.[x])||0),0);body=podium(people,score,weightText)+memberTable("Combined Weight Leaderboard",people,score,weightText)}
        h.innerHTML=`<div class=title><h1>Groups</h1><p>FRIENDLY COMPETITION - TRAIN HARDER TOGETHER</p></div>
        <div class="pagecard groupHero">${zagOnlineEmblemHTML(g)}<div class=grow><div class=groupTitle>${E(g.name)}</div><div class=small>${people.length} Member${people.length===1?"":"s"} · Train harder together</div></div><button class=btn onclick="zagInviteRealGroup()">Invite</button><button class=btn onclick="zagEditOnlineGroup()">Edit Group</button></div>
