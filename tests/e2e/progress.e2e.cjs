@@ -52,7 +52,14 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
     const rolled = zagStrengthRolling(recs);
     return rolled.map(r => [r.by.Bench, r.by.Row]);
   });
-  ok(JSON.stringify(g) === '[[105,120],[105,120],[105,120],[105,120],[105,120]]', 'first cycle: level is the best of that cycle (light opening weeks are not fake gains)', g);
+  ok(JSON.stringify(g) === '[[100,120],[100,120],[100,120],[105,120],[105,120]]', 'first cycle: light weeks never drop below the start, and a PB inside the first 8 weeks DOES show as an increase', g);
+  const g4 = await S(() => { const d = n => { const x = new Date(); x.setHours(12,0,0,0); x.setDate(x.getDate() - n); return x.toLocaleDateString('en-GB'); };
+    return zagStrengthRolling([{ date: d(50), by: { B: 70 } }, { date: d(43), by: { B: 90 } }, { date: d(30), by: { B: 85 } }, { date: d(20), by: { B: 95 } }, { date: d(6), by: { B: 100 } }]).map(r => r.by.B); });
+  ok(JSON.stringify(g4) === '[90,90,90,95,100]', 'starting level = best of the first 2 weeks (light first session is not a fake gain); later PBs climb', g4);
+  const pct = await S(() => { window.zagProEntitled = true; st.history = []; const day = n => { const x = new Date(); x.setDate(x.getDate() - n); return x.toLocaleDateString('en-GB'); };
+    [[35, 100], [28, 70], [21, 105], [14, 80], [7, 110], [1, 75]].forEach(([n, kg]) => st.history.unshift({ day: 'Push 1', date: day(n), sets: [{ exercise: 'Bench Press Flat', kg, reps: 1 }] }));
+    const r = zagStrengthRolling(zagStrengthRecords()).map(x => x.by['Bench Press Flat']); return r; });
+  ok(pct[0] > 0 && Math.round(1000 * pct[pct.length - 1] / pct[0]) === 1100, 'new user (5 weeks of history) with PBs shows +10%, not +0%', pct);
   const g3 = await S(() => { const d = n => { const x = new Date(); x.setHours(12,0,0,0); x.setDate(x.getDate() - n); return x.toLocaleDateString('en-GB'); };
     return zagStrengthRolling([{ date: d(120), by: { B: 100 } }, { date: d(60), by: { B: 60 } }, { date: d(50), by: { B: 102 } }, { date: d(40), by: { B: 65 } }, { date: d(5), by: { B: 70 } }]).map(r => r.by.B); });
   ok(JSON.stringify(g3) === '[100,60,102,102,102]', 'after the first cycle: best of the last 8 weeks (PB lifts it, light weeks inside the window do not)', g3);

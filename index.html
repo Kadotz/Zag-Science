@@ -6671,25 +6671,27 @@ function zagStrengthRecords(){
  });
 }
 // 1.4: each exercise counts the best estimated max from the last 8 weeks (one full program cycle),
-// so light weeks of the plan can't make it look like strength was lost. PBs push it up; it only
-// drops if that level hasn't been matched for a whole cycle.
-const ZAG_STRENGTH_WINDOW_MS=56*86400000;
+// so light weeks of the plan can't make it look like strength was lost. PBs push it up straight away;
+// it only drops if that level hasn't been matched for a whole cycle.
+// Starting level = the best of the first 2 weeks of an exercise, so a light opening session isn't
+// counted as a huge gain, but any PB after that shows as an increase (even inside the first 8 weeks).
+const ZAG_STRENGTH_WINDOW_MS=56*86400000,ZAG_STRENGTH_START_MS=14*86400000;
 function zagStrengthRolling(records){
  const withTime=records.map((r,i)=>({r,i,t:(zagStrengthDate(r.date)||{getTime:()=>NaN}).getTime()}));
  const order=withTime.filter(x=>Number.isFinite(x.t)).sort((a,b)=>a.t-b.t||a.i-b.i);
  const seen=Object.create(null),out=records.map(r=>({...r,by:{...r.by}}));
- const firstSeen=Object.create(null),firstCycle=Object.create(null);
+ const firstSeen=Object.create(null),startLevel=Object.create(null);
  order.forEach(x=>Object.entries(x.r.by||{}).forEach(([name,v])=>{if(v>0&&firstSeen[name]===undefined)firstSeen[name]=x.t}));
- order.forEach(x=>Object.entries(x.r.by||{}).forEach(([name,v])=>{if(v>0&&x.t<firstSeen[name]+ZAG_STRENGTH_WINDOW_MS&&v>(firstCycle[name]||0))firstCycle[name]=v}));
+ order.forEach(x=>Object.entries(x.r.by||{}).forEach(([name,v])=>{if(v>0&&x.t<firstSeen[name]+ZAG_STRENGTH_START_MS&&v>(startLevel[name]||0))startLevel[name]=v}));
  order.forEach(x=>{
   Object.entries(x.r.by||{}).forEach(([name,v])=>{
    if(!(v>0))return;
    const arr=seen[name]||(seen[name]=[]);arr.push({t:x.t,v});
-   // Until a full cycle has been logged, the level is the best of that first cycle, so the
-   // light opening weeks of the plan don't look like huge gains.
    const firstT=firstSeen[name];
-   if(x.t<firstT+ZAG_STRENGTH_WINDOW_MS){out[x.i].by[name]=firstCycle[name];return}
+   if(x.t<firstT+ZAG_STRENGTH_START_MS){out[x.i].by[name]=startLevel[name];return}
    let best=0;for(const p of arr)if(p.t>x.t-ZAG_STRENGTH_WINDOW_MS&&p.t<=x.t&&p.v>best)best=p.v;
+   // Inside the first cycle the starting level still counts as part of the last 8 weeks.
+   if(x.t<firstT+ZAG_STRENGTH_WINDOW_MS)best=Math.max(best,startLevel[name]);
    out[x.i].by[name]=best;
   });
  });
