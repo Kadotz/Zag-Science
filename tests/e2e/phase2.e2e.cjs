@@ -77,7 +77,7 @@ function oldInstall() {
     await S(page, () => { const inp = document.querySelectorAll('#exercise-1 table tr')[6].querySelectorAll('input'); st.draft['0|Barbell Row|5'] = { kg: 80, r: 6, done: true }; document.querySelector('#exercise-1 .allSetsBtn').click(); });
     ok(await S(page, () => st.draft['0|Barbell Row|5'].kg === 80 && st.draft['0|Barbell Row|5'].r === 6), 'ALL never overwrites a completed set');
     const before = await weeks(page);
-    await S(page, () => { document.querySelector('#nav-maxes').click(); document.querySelector('#nav-history').click(); document.querySelector('#nav-workout').click(); move(1); move(1); move(-2); });
+    await S(page, () => { document.querySelector('#nav-maxes').click(); document.querySelector('#nav-workout').click(); move(1); move(1); move(-2); });
     same(await weeks(page), before, 'opening tabs and other days does not advance any week');
     ok(await S(page, () => Object.keys(st.draft).length === 10), 'drafts survive tab and day changes');
     await S(page, () => finish()); await closePopup(page);

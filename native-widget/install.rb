@@ -87,9 +87,9 @@ app.build_configurations.each do |cfg|
   # iPhone-only app (no iPad-specific build or iPad screenshots). iPad users can still run the iPhone version.
   cfg.build_settings['TARGETED_DEVICE_FAMILY'] = '1'
   # Version shown on the App Store. The widget uses the same value.
-  cfg.build_settings['MARKETING_VERSION'] = '1.3'
+  cfg.build_settings['MARKETING_VERSION'] = '1.4'
 end
-widget.build_configurations.each { |cfg| cfg.build_settings['MARKETING_VERSION'] = '1.3' }
+widget.build_configurations.each { |cfg| cfg.build_settings['MARKETING_VERSION'] = '1.4' }
 # Only one embed phase and one product reference may install the extension.
 app.copy_files_build_phases.each do |phase|
   phase.files.each do |file|
