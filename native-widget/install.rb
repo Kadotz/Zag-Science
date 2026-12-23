@@ -11,6 +11,10 @@ base = 'ios/App'
 widget_dir = File.join(base, 'ZagStrengthWidget')
 FileUtils.mkdir_p(widget_dir)
 FileUtils.cp('zag_widget_starter/ZagStrengthWidget/ZagStrengthWidget.swift', widget_dir)
+# 1.5: Live Activity for a running Cardio timer. The shared data file goes into the widget folder
+# and is compiled into both the widget and the app.
+FileUtils.cp('zag_widget_starter/ZagStrengthWidget/ZagCardioLiveActivity.swift', widget_dir)
+FileUtils.cp('native-widget/ZagCardioActivity.swift', widget_dir)
 # Compile artwork as a real Xcode asset catalog. Loose PNG references were not
 # resolving in the WidgetKit extension even though the widget itself built.
 assets_dir = File.join(widget_dir, 'ZagWidgetAssets.xcassets')
@@ -41,10 +45,19 @@ app.source_build_phase.add_file_reference(health_ref)
 FileUtils.cp('native-widget/ZagStackScanPlugin.swift', File.join(base,'App/ZagStackScanPlugin.swift'))
 stack_ref = app_group_ref.new_file('ZagStackScanPlugin.swift')
 app.source_build_phase.add_file_reference(stack_ref)
+# Cardio timer Live Activity (Lock Screen + Dynamic Island).
+FileUtils.cp('native-widget/ZagLiveActivityPlugin.swift', File.join(base,'App/ZagLiveActivityPlugin.swift'))
+live_ref = app_group_ref.new_file('ZagLiveActivityPlugin.swift')
+app.source_build_phase.add_file_reference(live_ref)
 widget_group = project.main_group.find_subpath('ZagStrengthWidget', true)
 widget_file = widget_group.new_file('ZagStrengthWidget/ZagStrengthWidget.swift')
 widget = project.new_target(:app_extension, 'ZagStrengthWidget', :ios, '17.0')
 widget.source_build_phase.add_file_reference(widget_file)
+live_view_ref = widget_group.new_file('ZagStrengthWidget/ZagCardioLiveActivity.swift')
+widget.source_build_phase.add_file_reference(live_view_ref)
+cardio_attr_ref = widget_group.new_file('ZagStrengthWidget/ZagCardioActivity.swift')
+widget.source_build_phase.add_file_reference(cardio_attr_ref)
+app.source_build_phase.add_file_reference(cardio_attr_ref)
 asset_ref = widget_group.new_file('ZagStrengthWidget/ZagWidgetAssets.xcassets')
 widget.resources_build_phase.add_file_reference(asset_ref)
 # Also embed original PNGs as individual bundle resources. UIImage(contentsOfFile:)
@@ -87,9 +100,9 @@ app.build_configurations.each do |cfg|
   # iPhone-only app (no iPad-specific build or iPad screenshots). iPad users can still run the iPhone version.
   cfg.build_settings['TARGETED_DEVICE_FAMILY'] = '1'
   # Version shown on the App Store. The widget uses the same value.
-  cfg.build_settings['MARKETING_VERSION'] = '1.4'
+  cfg.build_settings['MARKETING_VERSION'] = '1.5'
 end
-widget.build_configurations.each { |cfg| cfg.build_settings['MARKETING_VERSION'] = '1.4' }
+widget.build_configurations.each { |cfg| cfg.build_settings['MARKETING_VERSION'] = '1.5' }
 # Only one embed phase and one product reference may install the extension.
 app.copy_files_build_phases.each do |phase|
   phase.files.each do |file|
@@ -140,7 +153,7 @@ abort "Missing Capacitor configuration: #{config_path}" unless File.exist?(confi
 require 'json'
 config = JSON.parse(File.read(config_path))
 config['packageClassList'] ||= []
-config['packageClassList'] |= ['ZagWidgetPlugin', 'ZagPurchasesPlugin', 'ZagHealthPlugin', 'ZagStackScanPlugin']
+config['packageClassList'] |= ['ZagWidgetPlugin', 'ZagPurchasesPlugin', 'ZagHealthPlugin', 'ZagStackScanPlugin', 'ZagLiveActivityPlugin']
 File.write(config_path, JSON.pretty_generate(config) + "\n")
 project.save
 abort 'Widget plugin source not compiled' unless app.source_build_phase.files_references.include?(bridge_ref)
@@ -156,12 +169,19 @@ url_types = (info['CFBundleURLTypes'] || []).reject { |t| (t['CFBundleURLSchemes
 url_types << { 'CFBundleURLName' => 'com.zagscience.app.auth', 'CFBundleURLSchemes' => ['zagscience'] }
 info['CFBundleURLTypes'] = url_types
 # Apple Health permission text (Zag Science only reads bodyweight; it never writes to Health).
-info['NSHealthShareUsageDescription'] = 'Zag Science reads your latest bodyweight from Apple Health so your bodyweight, graphs and bodyweight leaderboards stay up to date.'
-info['NSHealthUpdateUsageDescription'] = 'Zag Science does not save anything to Apple Health. It only reads your bodyweight.'
+info['NSHealthShareUsageDescription'] = 'Zag Science reads your latest bodyweight and your workouts (runs, rides, swims and other cardio) from Apple Health, so your bodyweight, leaderboards and Cardio sessions stay up to date.'
+info['NSHealthUpdateUsageDescription'] = 'Zag Science does not save anything to Apple Health. It only reads your bodyweight and workouts.'
 # Weight-stack scanner permission text.
 info['NSCameraUsageDescription'] = 'Zag Science uses the camera to photograph a machine weight stack and read the plate numbers. The photo is not saved or uploaded.'
 info['NSPhotoLibraryUsageDescription'] = 'Zag Science can read the plate numbers from a photo of a weight stack that you choose. The photo is not saved or uploaded.'
+# Export compliance: Zag Science only uses standard encryption (HTTPS / Apple's own), which is exempt,
+# so App Store Connect stops asking the encryption question for every build.
+info['ITSAppUsesNonExemptEncryption'] = false
+# 1.5: allow the Cardio timer Live Activity (Lock Screen + Dynamic Island).
+info['NSSupportsLiveActivities'] = true
 Xcodeproj::Plist.write_to_path(info, info_path)
+abort 'Encryption answer missing' unless Xcodeproj::Plist.read_from_path(info_path)['ITSAppUsesNonExemptEncryption'] == false
+puts '[ZagCompliance] ITSAppUsesNonExemptEncryption = NO set (no encryption question on each build).'
 abort 'zagscience URL scheme not registered' unless Xcodeproj::Plist.read_from_path(info_path)['CFBundleURLTypes'].any? { |t| (t['CFBundleURLSchemes'] || []).include?('zagscience') }
 abort 'Capacitor App plugin (link handling) not registered' unless JSON.parse(File.read(config_path)).fetch('packageClassList').include?('AppPlugin')
 # Opened links reach Capacitor through ApplicationDelegateProxy in the generated AppDelegate
@@ -186,6 +206,13 @@ abort 'Stack scanner plugin source not compiled' unless app.source_build_phase.f
 abort 'Stack scanner plugin not registered' unless JSON.parse(File.read(config_path)).fetch('packageClassList').include?('ZagStackScanPlugin')
 abort 'Camera permission text missing' unless Xcodeproj::Plist.read_from_path(info_path)['NSCameraUsageDescription']
 puts '[ZagStackScan] Weight-stack scanner plugin and camera permission text installed.'
+abort 'Live Activity plugin source not compiled' unless app.source_build_phase.files_references.include?(live_ref)
+abort 'Live Activity plugin not registered' unless JSON.parse(File.read(config_path)).fetch('packageClassList').include?('ZagLiveActivityPlugin')
+abort 'Live Activity data file missing from app' unless app.source_build_phase.files_references.include?(cardio_attr_ref)
+abort 'Live Activity data file missing from widget' unless widget.source_build_phase.files_references.include?(cardio_attr_ref)
+abort 'Live Activity view missing from widget' unless widget.source_build_phase.files_references.include?(live_view_ref)
+abort 'NSSupportsLiveActivities missing' unless Xcodeproj::Plist.read_from_path(info_path)['NSSupportsLiveActivities'] == true
+puts '[ZagLiveActivity] Cardio timer Live Activity installed (app plugin + widget view + NSSupportsLiveActivities).'
 puts '[ZagHealth] HealthKit plugin, entitlement and permission text installed (read bodyweight only). Version 1.1.'
 puts '[ZagPurchases] Verified StoreKit plugin compile source and packageClassList registration.'
 puts '[ZagWidget] Verified Capacitor plugin compile source and packageClassList registration.'

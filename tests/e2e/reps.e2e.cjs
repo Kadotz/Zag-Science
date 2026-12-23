@@ -1,5 +1,5 @@
 // Browser check (1.3): "Reps" group challenges — edit box, exercise + weight picker, saving,
-// Reps tab with podium/leaderboard, reps from logged workouts (exact weight) and manual entry.
+// Reps tab with podium/leaderboard; reps come only from logged workouts (exact weight).
 // Simulated Supabase client.  node tests/e2e/reps.e2e.cjs
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -66,14 +66,14 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   await S(() => zagRenderRealGroup('reps', '0')); await page.waitForTimeout(80);
   const board = await S(() => { const rows = [...document.querySelectorAll('.zagOnlineMember')].map(r => r.textContent.replace(/\s+/g, ' ').trim()); return { rows, mine: document.querySelector('.zagRepsMine')?.textContent.replace(/\s+/g, ' '), strip: document.querySelector('.exerciseTabStrip')?.textContent }; });
   ok(board.rows.length === 3 && /Ryan26.*8 reps/.test(board.rows[0]) && /Me.*6 reps/.test(board.rows[1]) && /Tren.*3 reps/.test(board.rows[2]), 'Reps leaderboard ranks by reps', board);
-  ok(/Bench Press Flat · 100 kg/.test(board.strip) && /6 reps/.test(board.mine), 'shows the challenge and my best', board);
+  ok(/Bench Press Flat · 100 kg/.test(board.strip) && !board.mine && /from your logged workouts/.test(await S(() => document.getElementById('screen').textContent)), 'shows the challenge; no "Your best / Enter my reps" box', board);
   await page.screenshot({ path: '/tmp/reps-board.png', fullPage: false });
   // Manual entry: 9 reps -> leads; cannot go below logged 6
-  await S(() => zagRepEnterMine(0)); await page.fill('#zagRepMineInput', '9'); await S(() => zagRepSaveMine(0)); await page.waitForTimeout(300);
-  ok(await S(() => /Me.*9 reps/.test(document.querySelector('.zagOnlineMember').textContent.replace(/\s+/g, ' ')) && window.__db.rep_bests.find(r => r.user_id === 'me1').manual_reps === 9), 'manual entry saves and moves me to the top');
-  await S(() => zagRepEnterMine(0)); await page.fill('#zagRepMineInput', '2'); await S(() => zagRepSaveMine(0)); await page.waitForTimeout(300);
-  ok(await S(() => window.__db.rep_bests.find(r => r.user_id === 'me1').reps === 6), 'a manual number never goes below what my workouts show');
-  // A new logged workout raises it automatically.
+  ok(await S(() => !/Enter my reps/.test(document.getElementById('screen').textContent)), 'no Enter my reps button');
+  await S(() => { st.repManual = { [zagRepKey('Bench Press Flat', 100)]: 9 }; st.repSynced = {}; return zagSyncRepBests(); });
+  ok(await S(() => window.__db.rep_bests.find(r => r.user_id === 'me1').reps === 6 && window.__db.rep_bests.find(r => r.user_id === 'me1').manual_reps === null), 'old typed-in reps are ignored: only workout history counts');
+  await S(() => { zagRenderRealGroup('reps', '0'); });
+  ok(await S(() => /Me.*6 reps/.test([...document.querySelectorAll('.zagOnlineMember')].map(r => r.textContent.replace(/\s+/g, ' ')).join('|'))), 'leaderboard shows my logged 6 reps');
   await S(() => { st.history.push({ date: '02/12/2026', at: Date.now(), sets: [{ exercise: 'Bench Press Flat', kg: 100, reps: 11 }] }); return zagSyncRepBests(); });
   ok(await S(() => window.__db.rep_bests.find(r => r.user_id === 'me1').reps === 11), 'a newly logged set at that weight updates my reps');
 

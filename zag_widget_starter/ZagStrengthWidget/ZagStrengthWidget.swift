@@ -31505,5 +31505,8 @@ struct ZagStrengthWidget: Widget {
 
 @main
 struct ZagWidgetBundle: WidgetBundle {
-    var body: some Widget { ZagStrengthWidget() }
+    var body: some Widget {
+        ZagStrengthWidget()
+        ZagCardioLiveActivity()   // 1.5: running Cardio timer on the Lock Screen / Dynamic Island
+    }
 }

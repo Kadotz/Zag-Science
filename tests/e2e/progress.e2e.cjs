@@ -16,7 +16,7 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   await page.goto('http://127.0.0.1:8777/', { waitUntil: 'load' }); await page.waitForTimeout(500);
   const S = (f, a) => page.evaluate(f, a);
   const nav = await S(() => [...document.querySelectorAll('.nav button')].map(b => b.textContent.trim()));
-  ok(JSON.stringify(nav) === '["Home","Workout","Progress","Groups","Settings"]', 'bottom bar: Home, Workout, Progress, Groups, Settings', nav);
+  ok(JSON.stringify(nav) === '["Home","Workout","Progress","Cardio","Groups","Settings"]', 'bottom bar: Home, Workout, Progress, Cardio, Groups, Settings', nav);
   await S(() => { st.max['Barbell Row'] = 150; save(); document.getElementById('nav-maxes').click(); });
   await page.waitForTimeout(200);
   const pg = await S(() => { const sc = document.getElementById('screen'); const kids = [...sc.children].map(e => (e.className || e.tagName) + ''); return { title: sc.querySelector('.title h1')?.textContent, order: [sc.querySelector('.zagPBCheckBtn'), document.getElementById('zagProgMax'), sc.querySelector('.zagProgHistTitle')].every(Boolean) && (sc.querySelector('.zagPBCheckBtn').compareDocumentPosition(document.getElementById('zagProgMax')) & 4) && (document.getElementById('zagProgMax').compareDocumentPosition(sc.querySelector('.zagProgHistTitle')) & 4), maxRows: document.querySelectorAll('#zagProgMax .maxrow').length, open: document.getElementById('zagProgMax').classList.contains('open'), del: /Delete data/i.test(sc.textContent), active: document.querySelector('.nav button.active')?.id }; });
