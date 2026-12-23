@@ -7018,7 +7018,7 @@ function zagStrengthSVG(records,selected,period,interval,showBodyweight){
 .cdLabel{font-size:12px;font-weight:800;letter-spacing:1px;color:#e2a8ff;margin:14px 0 8px;text-transform:uppercase}
 .cdGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.cdGrid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.cdGrid5{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
 .cdTile{border:1.5px solid #54206d;border-radius:12px;background:#0a0912;padding:11px 6px;text-align:center;font-weight:800;font-size:14px;color:#efe6f5;font-family:inherit}
-.cdTile small{display:block;font-weight:600;font-size:11px;color:#b994cf;margin-top:3px}.cdTile .ico{font-size:22px;display:block;margin-bottom:3px}
+.cdTile small{display:block;font-weight:600;font-size:11px;color:#b994cf;margin-top:3px}.cdTile .ico{font-size:22px;display:block;margin-bottom:3px}.cdIcoTile{display:block;width:76px;height:76px;margin:-10px auto -4px}.cdIco{width:1.9em;height:1.9em;vertical-align:-.6em;margin:-.4em .1em -.4em -.2em}
 .cdTile.sel{border-color:#f04cff;background:linear-gradient(180deg,#3a1050,#1a0826);box-shadow:0 0 12px #e33cff88,inset 0 0 10px #e33cff44;color:#fff}
 .cdRow{display:flex;gap:8px;align-items:stretch}
 .cdInput{flex:1;border:1.5px solid #6b2a8a;border-radius:10px;background:#07060d;color:#fff;padding:8px 10px;font-size:16px;font-weight:700;min-width:0}
@@ -7199,6 +7199,10 @@ const ZAG_CD_TYPES={
  stairs:{name:'Stairs',ico:'🪜',dist:'floors',spd:'fpm',hk:['stairs'],family:'other'}
 };
 const ZAG_CD_ORDER=['run','treadmill','bike','spin','swim','rower','xtrainer','stairs','walk'];
+// 1.5: neon lightning icons (assets/images/cardio-*.webp) instead of standard emoji. The emoji stay for
+// drop-down lists and the Lock Screen timer, where pictures can't be shown.
+const ZAG_CD_IMG={"run": "run", "treadmill": "treadmill", "walk": "walk", "bike": "bike", "spin": "spin", "swim": "swim", "rower": "rower", "xtrainer": "cross", "stairs": "stairs"};
+function zagCdIco(type,cls){const f=ZAG_CD_IMG[type];if(!f)return esc((ZAG_CD_TYPES[type]||{}).ico||'•');return '<img class="'+(cls||'cdIco')+'" src="assets/images/cardio-'+f+'.webp" alt="" aria-hidden="true">'}
 const ZAG_CD_DPCT=[.85,.9,.95,.8,1,1.05,1.1,.85];   // Distance weeks 1-8 (week 4 and 8 easier)
 const ZAG_CD_SPCT=[.94,.96,.98,.92,1,1.02,1.03,.94]; // Speed weeks 1-8
 const ZAG_CD_MISSION_PRO=true; // Mission plans are a Zag Pro feature; Training is free.
@@ -7299,8 +7303,8 @@ function zagCdCasualHTML(){
 }
 function zagCdSetupHTML(){
  const c=zagCd(),sel=window.zagCdSetupSel||(window.zagCdSetupSel=Object.fromEntries(c.casual.types.map(t=>[t.type,t.mode])));
- const tiles=ZAG_CD_ORDER.map(k=>{const t=ZAG_CD_TYPES[k];return `<button type=button class="cdTile ${sel[k]?'sel':''}" onclick="zagCdSetupToggle('${k}')"><span class=ico>${t.ico}</span>${esc(t.name)}</button>`}).join('');
- const rows=ZAG_CD_ORDER.filter(k=>sel[k]).map(k=>{const t=ZAG_CD_TYPES[k];return `<div class=cdType><b>${t.ico} ${esc(t.name)}</b><div class=cdTrack>${['speed','distance','both'].map(m=>`<button type=button class="${sel[k]===m?'sel':''}" onclick="zagCdSetupMode('${k}','${m}')">${m==='speed'?'Speed':m==='distance'?'Distance':'Both'}</button>`).join('')}</div></div>`}).join('');
+ const tiles=ZAG_CD_ORDER.map(k=>{const t=ZAG_CD_TYPES[k];return `<button type=button class="cdTile ${sel[k]?'sel':''}" onclick="zagCdSetupToggle('${k}')"><span class=ico>${zagCdIco(k,'cdIcoTile')}</span>${esc(t.name)}</button>`}).join('');
+ const rows=ZAG_CD_ORDER.filter(k=>sel[k]).map(k=>{const t=ZAG_CD_TYPES[k];return `<div class=cdType><b>${zagCdIco(k)} ${esc(t.name)}</b><div class=cdTrack>${['speed','distance','both'].map(m=>`<button type=button class="${sel[k]===m?'sel':''}" onclick="zagCdSetupMode('${k}','${m}')">${m==='speed'?'Speed':m==='distance'?'Distance':'Both'}</button>`).join('')}</div></div>`}).join('');
  return `<div class=cdCard><h2>What are you training?</h2><div class=cdSub>Pick one or more. Each one gets its own 8-week progression, just like your weights.</div><div class=cdGrid3>${tiles}</div>
  ${rows?`<div class=cdLabel>What to track</div>${rows}`:''}
  <button class=cdBtn onclick="zagCdSetupSave()"${rows?'':' disabled'}>${c.casual.types.length?'Save':'Start tracking'}</button>
@@ -7327,7 +7331,7 @@ function zagCdTypeCardHTML(type){
  const last=b.last?`<div class=cdSub>Last time: ${zagCdShowDist(type,b.last.dist)} in ${zagCdClock(b.last.time)} (${zagCdShowSpeed(type,zagCdSpeed(b.last))}).${tg.deload?' This is an easier week.':''}</div>`:'';
  const tm=zagCd().timer,running=tm&&tm.type===type;
  const dv=window.zagCdDraft&&window.zagCdDraft[type]||{};
- return `<div class=cdCard id="cdCard-${type}"><div class=cdKicker>${esc(t.name.toUpperCase())} · ${modeName}</div><h2>${t.ico} Week ${tg.week} of 8</h2>${big}${last}
+ return `<div class=cdCard id="cdCard-${type}"><div class=cdKicker>${esc(t.name.toUpperCase())} · ${modeName}</div><h2>${zagCdIco(type)} Week ${tg.week} of 8</h2>${big}${last}
  <div class=cdLabel>Log a session</div>
  <div class=cdRow><label class=cdInput><span>Distance (${u})</span><input inputmode=decimal id="cdDist-${type}" value="${esc(dv.dist??'')}" placeholder="${tg.first?'':esc(String(zagCdDistForInput(type,tg.dist)))}"></label><label class=cdInput><span>Time (mm:ss)</span><input inputmode=numeric id="cdTime-${type}" value="${esc(dv.time??'')}" placeholder="${tg.time?esc(zagCdClock(tg.time)):'25:00'}"></label></div>
  <div class=cdRow style="margin-top:8px"><button type=button class="btn cdTimerBtn ${running?'on':''}" onclick="zagCdTimer('${type}')">${running?'■ Finish <span class=cdTimerClock>'+zagCdClock((Date.now()-tm.start)/1000)+'</span>':'▶ Start timer'}</button><button type=button class=cdBtn style="margin:0;flex:1.3" onclick="zagCdSave('${type}')">Save session</button></div>
@@ -7413,13 +7417,13 @@ function zagCdEffortHTML(s){
  return parts.length?'<div class=cdEffort>'+parts.join('<span class=cdDot>·</span>')+'</div>'+note:note;
 }
 function zagCdPBCardHTML(){
- const rows=zagCd().casual.types.map(tr=>{const p=zagCdPBs(tr.type);if(!p)return '';const t=ZAG_CD_TYPES[tr.type];return `<div class=cdPBRow><b>${t.ico} ${esc(t.name)}</b><span>Longest <b>${zagCdShowDist(tr.type,p.longest.dist)}</b></span><span>Fastest <b>${p.fastest?zagCdShowSpeed(tr.type,zagCdSpeed(p.fastest)):'—'}</b></span></div>`}).join('');
+ const rows=zagCd().casual.types.map(tr=>{const p=zagCdPBs(tr.type);if(!p)return '';const t=ZAG_CD_TYPES[tr.type];return `<div class=cdPBRow><b>${zagCdIco(tr.type)} ${esc(t.name)}</b><span>Longest <b>${zagCdShowDist(tr.type,p.longest.dist)}</b></span><span>Fastest <b>${p.fastest?zagCdShowSpeed(tr.type,zagCdSpeed(p.fastest)):'—'}</b></span></div>`}).join('');
  return rows?`<div class=cdCard><h2>Cardio PBs</h2>${rows}</div>`:'';
 }
 function zagCdRecentHTML(){
  const ss=zagCd().sessions.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,8);
  if(!ss.length)return '';
- return `<div class=cdCard><h2>Recent sessions</h2>${ss.map(s=>{const t=ZAG_CD_TYPES[s.type]||{ico:'•',name:s.type};const d=new Date(s.date);return `<div class=cdRecent><div><b>${t.ico} ${esc(t.name)}</b> · ${zagCdShowDist(s.type,s.dist)} in ${zagCdClock(s.time)}<small>${esc(d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))}${s.source==='health'?' · Apple Health':''}</small><div data-cdhr="${s.id}">${zagCdEffortHTML(s)}</div></div><button type=button class=cdX onclick="zagCdDelete('${s.id}')" aria-label="Delete">✕</button></div>`}).join('')}</div>`;
+ return `<div class=cdCard><h2>Recent sessions</h2>${ss.map(s=>{const t=ZAG_CD_TYPES[s.type]||{ico:'•',name:s.type};const d=new Date(s.date);return `<div class=cdRecent><div><b>${zagCdIco(s.type)} ${esc(t.name)}</b> · ${zagCdShowDist(s.type,s.dist)} in ${zagCdClock(s.time)}<small>${esc(d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))}${s.source==='health'?' · Apple Health':''}</small><div data-cdhr="${s.id}">${zagCdEffortHTML(s)}</div></div><button type=button class=cdX onclick="zagCdDelete('${s.id}')" aria-label="Delete">✕</button></div>`}).join('')}</div>`;
 }
 function zagCdDelete(id){const c=zagCd(),s=c.sessions.find(x=>x.id===id);if(!s)return;if(!confirm('Delete this '+(ZAG_CD_TYPES[s.type]||{name:'cardio'}).name.toLowerCase()+' session?'))return;c.sessions=c.sessions.filter(x=>x.id!==id);save();cardioPage()}
 // ---- Apple Health ----
@@ -7429,7 +7433,7 @@ function zagCdHealthBannerHTML(){
  if(!c.health)return `<div class="cdCard cdHealth"><div class=cdRow style="align-items:center"><div style="flex:1"><b>Apple Health</b><div class=cdSub style="margin:2px 0 0">Bring in runs, rides and swims from your Apple Watch, Garmin, Strava or WHOOP.</div></div><button class=btn onclick="zagCdHealthConnect()">Connect</button></div></div>`;
  const p=c.healthPending.filter(w=>!c.healthSeen[w.id]);
  if(!p.length)return '';
- return `<div class="cdCard cdHealth"><h2>From Apple Health</h2>${p.slice(0,6).map(w=>{const t=ZAG_CD_TYPES[w.mapped]||null;const d=new Date(w.start);return `<div class=cdRecent><div><b>${t?t.ico+' '+esc(t.name):'🏅 '+esc(w.activity||'Workout')}</b> · ${w.distKm>0||w.floors>0?(t?zagCdShowDist(w.mapped,zagCdHKDist(w)):''):'no distance'} · ${zagCdClock(w.duration)}<small>${esc(d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))} ${esc(d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}))}${w.source?' · '+esc(w.source):''}</small></div><div class=cdRow><button class=btn onclick="zagCdHealthAdd('${esc(w.id)}')">Add</button><button type=button class=cdX onclick="zagCdHealthIgnore('${esc(w.id)}')" aria-label="Ignore">✕</button></div></div>`}).join('')}</div>`;
+ return `<div class="cdCard cdHealth"><h2>From Apple Health</h2>${p.slice(0,6).map(w=>{const t=ZAG_CD_TYPES[w.mapped]||null;const d=new Date(w.start);return `<div class=cdRecent><div><b>${t?zagCdIco(w.mapped)+' '+esc(t.name):'🏅 '+esc(w.activity||'Workout')}</b> · ${w.distKm>0||w.floors>0?(t?zagCdShowDist(w.mapped,zagCdHKDist(w)):''):'no distance'} · ${zagCdClock(w.duration)}<small>${esc(d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))} ${esc(d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}))}${w.source?' · '+esc(w.source):''}</small></div><div class=cdRow><button class=btn onclick="zagCdHealthAdd('${esc(w.id)}')">Add</button><button type=button class=cdX onclick="zagCdHealthIgnore('${esc(w.id)}')" aria-label="Ignore">✕</button></div></div>`}).join('')}</div>`;
 }
 function zagCdHKMap(w){
  const a=String(w.activity||'');
