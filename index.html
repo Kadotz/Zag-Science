@@ -3118,6 +3118,7 @@ document.addEventListener("visibilitychange",()=>{
    if(e){e.preventDefault();e.stopPropagation();}
    showInfoPage(0);swiped=false;
    overlay.classList.add("open");
+   if(window.zagFitGuide)zagFitGuide(frame,0.018,1080/2336,0.985);
    overlay.setAttribute("aria-hidden","false");
  };
  window.closeZagInfo=closeInfo;
@@ -7993,11 +7994,13 @@ html body #zagHTBlur{position:absolute;inset:-30px;background-size:cover;backgro
 html body #zagHTFrame{position:absolute!important;left:50%!important;top:env(safe-area-inset-top,0px)!important;bottom:env(safe-area-inset-bottom,0px)!important;aspect-ratio:1080/2336;max-width:100vw;transform:translateX(-50%)!important;cursor:pointer;-webkit-tap-highlight-color:transparent}
 html body #zagHTFrame .zagInfoSlide{position:absolute!important;inset:0!important;display:none!important;background:none!important;opacity:1!important;transform:none!important;animation:none}
 html body #zagHTFrame .zagInfoSlide.active{display:block!important;animation:zagHTIn .28s ease-out}
-html body #zagHTFrame .zagInfoSlide img{width:100%;height:100%;object-fit:contain;display:block;user-select:none;-webkit-user-select:none;pointer-events:none}
+html body #zagHTFrame .zagInfoSlide img{width:100%;height:100%;object-fit:cover;display:block;user-select:none;-webkit-user-select:none;pointer-events:none}
 @keyframes zagHTIn{from{opacity:.35;transform:scale(.985)}to{opacity:1;transform:none}}
 html body #zagHTFrame #zagInfoCloseTop{position:absolute!important;right:1.5%!important;top:1%!important;left:auto!important;width:19%!important;height:4.6%!important;min-width:0!important;min-height:0!important;padding:0!important;border:0!important;border-radius:20px!important;background:transparent!important;box-shadow:none!important;z-index:3!important;display:block!important;opacity:1!important;pointer-events:auto!important;cursor:pointer}
 </style>
 <style id="zag-howto-v15-hide-old">html body #zagInfoOverlayV6 .zagOverlayControls{display:none!important}</style>
+
+
 </body></html>
 
 
@@ -8261,5 +8264,78 @@ document.addEventListener('keydown',e=>{if(!document.getElementById('zagTipsOver
    update();
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initialize,{once:true});else initialize();
+})();
+</script>
+<style id="zag-tips-v15-style">
+/* 1.5: Tips & Tricks = 12 full-screen pictures, same as the How-to guide: tap = next tip, swipe right = back,
+   Skip (top right) closes, tapping the last tip closes. */
+html body #zagTipsOverlay.zagTipsV15{position:fixed!important;inset:0!important;z-index:2147483000!important;padding:0!important;background:#000!important}
+html body #zagTipsOverlay.zagTipsV15:not(.open){display:none!important}
+html body #zagTipsOverlay.zagTipsV15.open{display:block!important}
+html body #zagTPPanel{position:absolute;inset:0;overflow:hidden;background:#05050c}
+html body #zagTPBlur{position:absolute;inset:-30px;background-size:cover;background-position:center;filter:blur(18px) brightness(.45);transform:scale(1.08)}
+html body #zagTPFrame{position:absolute;left:50%;top:env(safe-area-inset-top,0px);bottom:env(safe-area-inset-bottom,0px);aspect-ratio:1080/2340;max-width:100vw;transform:translateX(-50%);cursor:pointer;-webkit-tap-highlight-color:transparent}
+html body #zagTPFrame .zagTPSlide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;user-select:none;-webkit-user-select:none;pointer-events:none}
+html body #zagTPFrame .zagTPSlide.active{display:block;animation:zagHTIn .28s ease-out}
+html body #zagTPSkip{position:absolute;right:1%;top:7.4%;width:19%;height:4.8%;border:0;padding:0;margin:0;background:transparent;border-radius:20px;z-index:3;cursor:pointer}
+@keyframes zagHTIn{from{opacity:.35;transform:scale(.985)}to{opacity:1;transform:none}}
+</style>
+<script id="zag-tips-v15">
+(function(){
+ const o=document.getElementById('zagTipsOverlay');if(!o)return;
+ const imgs=[];for(let i=1;i<=12;i++)imgs.push('assets/images/tips-'+String(i).padStart(2,'0')+'.webp');
+ o.removeAttribute('onclick');o.classList.add('zagTipsV15');
+ o.innerHTML='<div id="zagTPPanel" role="dialog" aria-label="Tips and Tricks"><div id="zagTPBlur" aria-hidden="true"></div><div id="zagTPFrame">'+imgs.map(function(s,i){return '<img class="zagTPSlide'+(i?'':' active')+'" src="'+s+'" alt="Tips and Tricks, tip '+(i+1)+' of 12" draggable="false"'+(i>1?' loading="lazy"':'')+'>'}).join('')+'<button id="zagTPSkip" type="button" aria-label="Skip tips and tricks"></button></div></div>';
+ // The glow check and other code read these, so keep them in step.
+ zagTipImages.length=0;imgs.forEach(function(s){zagTipImages.push(s)});
+ const frame=document.getElementById('zagTPFrame'),blur=document.getElementById('zagTPBlur');
+ let swiped=false,sx=null,sy=null;
+ function show(n){
+  const all=[...frame.querySelectorAll('.zagTPSlide')];
+  zagTipIndex=Math.max(0,Math.min(all.length-1,n));
+  all.forEach(function(x,i){x.classList.toggle('active',i===zagTipIndex)});
+  blur.style.backgroundImage='url("'+imgs[zagTipIndex]+'")';
+  if(all[zagTipIndex+1])all[zagTipIndex+1].loading='eager';
+ }
+ zagRenderTip=window.zagRenderTip=function(){show(zagTipIndex)};
+ zagOpenTips=window.zagOpenTips=function(){swiped=false;show(0);o.classList.add('open');o.setAttribute('aria-hidden','false');if(window.zagFitGuide)zagFitGuide(frame,0.08,1080/2340)};
+ zagCloseTips=window.zagCloseTips=function(){o.classList.remove('open');o.setAttribute('aria-hidden','true')};
+ zagStepTip=window.zagStepTip=function(d){show(zagTipIndex+d)};
+ window.zagTipsPage=function(){return zagTipIndex};
+ document.getElementById('zagTPSkip').addEventListener('click',function(e){e.preventDefault();e.stopPropagation();zagCloseTips()});
+ function next(){if(zagTipIndex>=imgs.length-1)zagCloseTips();else show(zagTipIndex+1)}
+ o.addEventListener('click',function(e){if(e.target.closest('#zagTPSkip'))return;e.preventDefault();e.stopPropagation();if(swiped){swiped=false;return}next()});
+ o.addEventListener('touchstart',function(e){const t=e.touches[0];sx=t.clientX;sy=t.clientY},{passive:true});
+ o.addEventListener('touchend',function(e){if(sx===null)return;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;sx=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.3){swiped=true;setTimeout(function(){swiped=false},400);show(zagTipIndex+(dx>0?-1:1))}},{passive:true});
+})();
+</script>
+<script id="zag-guide-fit">
+// 1.5: How-to and Tips pictures fill the whole screen (no boxed picture). The picture is scaled to cover
+// the screen; it is only nudged down when its top row (dots + Skip) would sit under the clock/battery.
+(function(){
+ let probe=null;
+ function safeTop(){
+  if(typeof window.__zagSafeTopTest==='number')return window.__zagSafeTopTest;
+  if(!probe){probe=document.createElement('div');probe.style.cssText='position:fixed;top:0;left:0;width:0;height:0;padding-top:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none';document.body.appendChild(probe)}
+  return parseFloat(getComputedStyle(probe).paddingTop)||0;
+ }
+ window.zagFitGuide=function(frame,topPad,ratio,bottomPad){
+  if(!frame)return;
+  const W=window.innerWidth,H=window.innerHeight,ar=ratio||0.4623,BOTTOM=bottomPad||0.955,sT=safeTop()+4;
+  // Largest picture that keeps the dots/Skip below the clock and the "Tap to continue" button on screen.
+  const hFit=(H-sT)/(BOTTOM-topPad);
+  let h=Math.max(W/ar,H),w=h*ar;           // fill the screen edge to edge
+  if(h>hFit&&W/ar>hFit){h=Math.max(hFit,H*0.9);w=h*ar}  // short/wide phones: shrink a little, sides blur-filled
+  let top=sT-topPad*h;
+  if(top<0)top=Math.max(top,H-h);           // nothing to move out of the way: keep the bottom filled
+  if(top+h<H&&top>0)top=Math.max(0,H-h);
+  const st=(k,v)=>frame.style.setProperty(k,v,'important');
+  st('left',((W-w)/2)+'px');st('top',top+'px');st('width',w+'px');st('height',h+'px');
+  st('bottom','auto');st('right','auto');st('transform','none');st('max-width','none');st('aspect-ratio','auto');
+ };
+ window.addEventListener('resize',function(){
+  if(document.getElementById('zagInfoOverlayV6')?.classList.contains('open'))zagFitGuide(document.getElementById('zagHTFrame'),0.018,1080/2336,0.985);
+  if(document.getElementById('zagTipsOverlay')?.classList.contains('open'))zagFitGuide(document.getElementById('zagTPFrame'),0.08,1080/2340);
+ });
 })();
 </script>

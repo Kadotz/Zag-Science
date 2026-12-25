@@ -182,7 +182,7 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   });
   ok(dd.btn && dd.confirmTxt && dd.afterRange === 'Pull 1,Legs' && dd.maxSame, 'Delete data: weights lifted between two dates removes only those workouts (after a confirm); maxes untouched', dd);
   ok(dd.bwTxt && dd.bw === '86' && /before/.test(dd.bad), 'Delete data: all bodyweight weigh-ins (graph restarts from current weight); a back-to-front date range is refused', dd);
-  ok(/tip-transparent-18\.webp$/.test(dd.tip18), 'tip 18 (PB Logging Mistakes) is the last tip page', dd.tip18);
+  ok(/tips-12\.webp$/.test(dd.tip18), 'the last tip page is "Do your graphs look wrong?" (PB Logging Mistakes)', dd.tip18);
   ok(errors.length === 0, 'no script errors', errors);
   await browser.close(); server.close();
   console.log(`\n${pass} checks passed, ${fail} failed`); process.exit(fail ? 1 : 0);
