@@ -2334,7 +2334,7 @@ function zagConvertWeight(source){
  const result=source==='kg'?n*2.20462262185:n/2.20462262185;
  to.value=String(Number(result.toFixed(2)));
 }
-function home(){setActiveNav("home");let rec=Number.isInteger(st.recommendedDay)?st.recommendedDay:st.day;let s=`<div class=title><h1>${esc(st.splitName)}</h1><p>${st.days.length}-day rotation</p></div><div class="zagHomeCards zagHomeCards4"><button id="zagPersistentInfo" class="zagHomeCard" type="button"><b><img class="zagInfoBookIcon" src="assets/images/home-info-book.webp" alt=""></b><span>How to<br>Zag Science</span></button><button class="zagHomeCard zagTipsCard" type="button" onclick="zagOpenTips()"><b><img class="zagTipsSkateIcon" src="assets/images/home-skateboard-cropped.png" alt=""></b><span>Tips &amp;<br>Tricks</span></button><button class="zagHomeCard zagGymCard" type="button" onclick="zagManageGyms()"><b><img class="zagGymCardIcon" src="assets/images/home-gym-house.webp" alt=""></b><span>Gyms<br><small>${esc(zagGymName(zagMainGymId()))}</small></span></button><button class="zagHomeCard zagProCard" type="button" onclick="openZagPro(event)"><b><img class="zagNeedle" src="assets/images/home-zagpro.webp" alt=""></b><span>Unlock the<br>full app</span></button></div>${streakWidgetHTML()}${zagWeightCalculatorHTML()}<div class=section><div class=row><b class=grow>Workout Split</b><button class=btn onclick=editSplit()>Edit Split</button></div></div>${st.days.map((d,i)=>`<button class="btn workoutDayBtn" onclick="st.day=${i};save();workout()"><span class=workoutDayName>Day ${i+1} — ${esc(d[0])}</span>${i===rec?'<span class=recommendedBadge>RECOMMENDED</span>':''}<span class=workoutDayChevron>›</span></button>`).join("")}<button class=restInfoBox onclick=showRestInfo()>REST?</button>`;if(Object.keys(st.customSplits).length)s+=`<div class=section><h2>Saved Splits</h2>${Object.keys(st.customSplits).map(n=>`<button class=pick onclick="loadSplit('${q(n)}')">${esc(n)}</button>`).join("")}</div>`;document.getElementById("screen").innerHTML=s;setTimeout(()=>showStreakPopup(),120)}
+function home(){setActiveNav("home");let rec=Number.isInteger(st.recommendedDay)?st.recommendedDay:st.day;let s=`<div class=title><h1>${esc(st.splitName)}</h1><p>${st.days.length}-day rotation</p></div><div class="zagHomeCards zagHomeCards4"><button id="zagPersistentInfo" class="zagHomeCard" type="button"><b><img class="zagInfoBookIcon" src="assets/images/home-info-book.webp" alt=""></b><span>How to<br>Zag Science</span></button><button class="zagHomeCard zagTipsCard" type="button" onclick="zagOpenTips()"><b><img class="zagTipsSkateIcon" src="assets/images/home-skateboard-cropped.png" alt=""></b><span>Tips &amp;<br>Tricks</span></button><button class="zagHomeCard zagGymCard" type="button" onclick="zagManageGyms()"><b><img class="zagGymCardIcon" src="assets/images/home-gym-house.webp" alt=""></b><span>Gyms<br><small>${esc(zagGymName(zagMainGymId()))}</small></span></button><button class="zagHomeCard zagProCard" type="button" onclick="openZagPro(event)"><b><img class="zagNeedle" src="assets/images/home-zagpro.webp" alt=""></b><span>Unlock the<br>full app</span></button></div>${typeof zagModeBarHTML==='function'?zagModeBarHTML():''}${streakWidgetHTML()}${zagWeightCalculatorHTML()}<div class=section><div class=row><b class=grow>Workout Split</b><button class=btn onclick=editSplit()>Edit Split</button></div></div>${st.days.map((d,i)=>`<button class="btn workoutDayBtn" onclick="st.day=${i};save();workout()"><span class=workoutDayName>Day ${i+1} — ${esc(d[0])}</span>${i===rec?'<span class=recommendedBadge>RECOMMENDED</span>':''}<span class=workoutDayChevron>›</span></button>`).join("")}<button class=restInfoBox onclick=showRestInfo()>REST?</button>`;if(Object.keys(st.customSplits).length)s+=`<div class=section><h2>Saved Splits</h2>${Object.keys(st.customSplits).map(n=>`<button class=pick onclick="loadSplit('${q(n)}')">${esc(n)}</button>`).join("")}</div>`;document.getElementById("screen").innerHTML=s;setTimeout(()=>showStreakPopup(),120)}
 function showRestInfo(){modal("REST?",`<p><b>At Zag Science, we don't believe rest days need to be planned into fixed positions in your split.</b></p><p>Everyone recovers differently. Some people will need more rest than others, and your needs can change depending on training intensity, sleep, stress and how your body feels.</p><p>Pay attention to signs of fatigue, unusual soreness, falling performance or poor recovery. If you feel you need a rest day, take one and return to your recommended workout when you're ready.</p><p><b>You decide when — and if — you need to rest. Train hard, recover properly, and always train safely.</b></p>`)}
 function editSplit(){
   let saved=Object.keys(st.customSplits||{});
@@ -5039,7 +5039,7 @@ async function zagSubmitAuth(){
      if(error)throw error;
      zagSession=data.session;zagCloseAccount();zagRefreshAccountStatus();
      setTimeout(()=>zagInitStateSync().then(()=>zagInitPBSync()),100);
-     setTimeout(()=>modal('Signed in',`<div class=note>Signed in as ${esc(data.user?.user_metadata?.username||data.user?.email||'Zag Science user')}.</div>`),100)
+     setTimeout(()=>zagSignedInWelcome(data.user?.user_metadata?.username||data.user?.email||'Zag Science user'),100)
    }
  }catch(e){
    const m=String(e?.message||'');
@@ -5384,7 +5384,8 @@ async function zagHandleAuthLink(url){
  if(!cur?.user){let r=null;try{r=await zagSb.auth.setSession({access_token:at,refresh_token:rt})}catch(e){r={error:e}}if(r?.error||!r?.data?.session){expired();return true}zagSession=r.data.session}
  if(typeof zagCloseAccount==='function')zagCloseAccount();
  if(type==='recovery')zagNewPasswordForm();
- else modal(type==='email_change'?'Email Updated':'Email Confirmed','<p class=small>Your Zag Science account is ready and you are signed in.</p><button class=pick onclick=closeModal()>Done</button>');
+ else if(type==='email_change')modal('Email Updated','<p class=small>Your Zag Science account is ready and you are signed in.</p><button class=pick onclick=closeModal()>Done</button>');
+ else{try{home()}catch(_){}modal('Email Confirmed','<p class=small>Your Zag Science account is ready and you are signed in.</p><p style="margin:12px 0 4px;font-size:16px;line-height:1.45"><b>Look for the flashing information buttons</b> to get started and learn how Zag Science works.</p><button class=pick onclick=closeModal()>Got it</button>')}
  setTimeout(()=>{try{zagRefreshAccountStatus()}catch(_){}},0);
  return true;
 }
@@ -7795,6 +7796,181 @@ function zagCdSide(side){
  try{const A=window.ZagNativePlugins&&window.ZagNativePlugins.App;if(A){A.addListener('appUrlOpen',e=>openCardio(e&&e.url));A.getLaunchUrl&&A.getLaunchUrl().then(r=>openCardio(r&&r.url)).catch(()=>{})}}catch(_){}
 })();
 </script>
+<style id="zag-chill-style">
+.zagModeBar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 12px}
+.zagModeItem{display:flex;align-items:center;gap:8px;padding:10px 11px;border:1px solid #742495;border-radius:12px;background:linear-gradient(135deg,#080a14,#100717);box-shadow:0 0 10px #9d2bc02c;color:#fff;text-align:left;font:inherit}
+.zagModeItem.on{border-color:#f04cff;box-shadow:0 0 14px rgba(240,76,255,.45),inset 0 0 12px rgba(240,76,255,.12)}
+.zagModeText{flex:1;min-width:0}.zagModeText b{display:block;font-size:13.5px;line-height:1.15}.zagModeText small{display:block;font-size:10.5px;color:#c6a4d8;margin-top:2px;line-height:1.2}
+.zagSwitch{flex:none;width:44px;height:26px;border-radius:13px;background:#2a1838;border:1px solid #6b3a86;position:relative;transition:.2s}
+.zagSwitch:after{content:'';position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#9c7bb0;transition:.2s}
+.zagModeItem.on .zagSwitch{background:linear-gradient(90deg,#8a1fd0,#e23cff);border-color:#f3a6ff}
+.zagModeItem.on .zagSwitch:after{left:20px;background:#fff;box-shadow:0 0 8px #f6b7ff}
+.zagChillEdit{grid-column:1/-1;margin:-2px 0 0;padding:7px;border:1px dashed #8d3db0;border-radius:10px;background:transparent;color:#e6b8ff;font:inherit;font-size:13px;font-weight:700}
+.zagChillGroup{margin:12px 0 4px;font-size:12px;font-weight:900;letter-spacing:2px;color:#e6a6ff}
+.zagChillList{display:flex;flex-wrap:wrap;gap:6px}
+.zagChillChip{padding:7px 10px;border:1px solid #5b2d73;border-radius:18px;background:#0d0913;color:#e9dcf2;font:inherit;font-size:12.5px;text-align:left}
+.zagChillChip.sel{border-color:#f04cff;background:linear-gradient(135deg,#3b0f52,#1c0a29);color:#fff;box-shadow:0 0 10px rgba(240,76,255,.4)}
+.zagChillChip.sel:before{content:'✓ ';color:#f6b7ff}
+.zagChillSeg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 4px}
+.zagChillSeg button{padding:10px 8px;border:1px solid #5b2d73;border-radius:12px;background:#0d0913;color:#e9dcf2;font:inherit;text-align:center}
+.zagChillSeg button b{display:block;font-size:15px}.zagChillSeg button small{display:block;font-size:11px;color:#c6a4d8;margin-top:2px}
+.zagChillSeg button.sel{border-color:#f04cff;background:linear-gradient(135deg,#3b0f52,#1c0a29);box-shadow:0 0 12px rgba(240,76,255,.45)}
+.zagChillSearch{width:100%;box-sizing:border-box;margin:8px 0 2px;padding:10px 12px;border:1px solid #5b2d73;border-radius:10px;background:#0d0913;color:#fff;font:inherit;font-size:16px}
+.zagChillCount{font-size:12px;color:#c6a4d8;margin-top:8px}
+.zagChillSticky{position:sticky;bottom:-15px;margin:10px -14px -14px;padding:8px 14px 14px;background:#080b15;border-top:1px solid #5b2d73;box-shadow:0 -10px 16px #080b15}
+</style>
+<script id="zag-chill-mode">
+// 1.5: home-page switches (Stick Week, Chill Mode) and Chill Mode for beginners.
+// Chill Mode keeps a copy of the current split (days, positions, weeks, swaps and the stick setting)
+// in st.chillGoat and swaps in a Push / Pull / Legs split made from the exercises the user picks.
+// Turning it off puts the saved split back exactly as it was. History, maxes and PBs are never touched,
+// so group leaderboards work the same in both modes.
+(function(){
+ const CATS=[['push','Push'],['pull','Pull'],['legs','Legs']];
+ function catOfDay(day,ex){
+  const n=String(day||'').toLowerCase();
+  if(/pull/.test(n))return 'pull';
+  if(/push|chest|shoulder/.test(n))return 'push';
+  if(/leg/.test(n))return 'legs';
+  if(/arm/.test(n))return /tricep|dip|skull|close grip bench/i.test(ex)?'push':'pull';
+  return null;
+ }
+ function guessCat(ex){
+  if(/squat|leg|lunge|calf|hamstring|glute|hip ab|hip ad|romanian|deadlift/i.test(ex))return 'legs';
+  if(/row|pull|lat|curl|shrug|rear delt|face pull|bicep|chin/i.test(ex))return 'pull';
+  if(/press|raise|fly|dip|tricep|push|bench|extension|skull/i.test(ex))return 'push';
+  return 'push';
+ }
+ // Every exercise the user could pick, grouped Push / Pull / Legs (Goat split order, then their own).
+ window.zagChillCatalogue=function(){
+  const cat={},order=[];
+  const add=(ex,c)=>{if(!ex||cat[ex])return;cat[ex]=c;order.push(ex)};
+  const src=(typeof ORIGINAL!=='undefined'&&Array.isArray(ORIGINAL))?ORIGINAL:[];
+  [1,2].forEach(part=>src.forEach(d=>(d[part]||[]).forEach(ex=>{const c=catOfDay(d[0],ex);if(c)add(ex,c)})));
+  const goat=(st.chillGoat&&Array.isArray(st.chillGoat.days))?st.chillGoat.days:st.days;
+  (goat||[]).forEach(d=>[...(d[1]||[]),...(d[2]||[])].forEach(ex=>add(ex,catOfDay(d[0],ex)||guessCat(ex))));
+  Object.keys(st.max||{}).forEach(ex=>add(ex,guessCat(ex)));
+  const out={push:[],pull:[],legs:[]};order.forEach(ex=>out[cat[ex]].push(ex));return out;
+ };
+ function chill(){if(!st.chill||typeof st.chill!=='object')st.chill={on:false,exercises:[],mode:'week'};if(!Array.isArray(st.chill.exercises))st.chill.exercises=[];if(st.chill.mode!=='stick')st.chill.mode='week';return st.chill}
+ window.zagChillOn=function(){return !!(st.chill&&st.chill.on&&st.chillGoat)};
+ function buildDays(list){
+  const cat=zagChillCatalogue(),pick=new Set(list),days=[];
+  CATS.forEach(([c,name])=>{const mains=cat[c].filter(x=>pick.has(x));if(!mains.length)return;days.push([name,mains,cat[c].filter(x=>!pick.has(x))])});
+  return days;
+ }
+ // ---------- Home bar ----------
+ window.zagModeBarHTML=function(){
+  const on=zagChillOn(),stick=!!st.stickWeek;
+  return `<div class="zagModeBar"><button type="button" class="zagModeItem zagStickSwitch ${stick?'on':''}" onclick="zagHomeToggleStick()" aria-pressed="${stick}"><span class="zagModeText"><b>Stick Week</b><small>${stick?'On: Week 8 PB sets every time':'Off: 8-week progression'}</small></span><span class="zagSwitch"></span></button><button type="button" class="zagModeItem zagChillSwitch ${on?'on':''}" onclick="zagHomeToggleChill()" aria-pressed="${on}"><span class="zagModeText"><b>Chill Mode</b><small>${on?'On: your exercises only':'Switch to select your exercises'}</small></span><span class="zagSwitch"></span></button>${on?'<button type="button" class="zagChillEdit" onclick="zagChillPicker()">Change my exercises ('+chill().exercises.length+')</button>':''}</div>`;
+ };
+ window.zagHomeToggleStick=function(){st.stickWeek=!st.stickWeek;if(zagChillOn())chill().mode=st.stickWeek?'stick':'week';save();home()};
+ window.zagHomeToggleChill=function(){if(zagChillOn())zagChillOff();else zagChillPicker()};
+ // ---------- Picker ----------
+ let draft=null;
+ window.zagChillPicker=function(){
+  const c=chill();
+  draft={sel:new Set(c.exercises.length?c.exercises:[]),mode:zagChillOn()?(st.stickWeek?'stick':'week'):c.mode,q:''};
+  renderPicker();
+ };
+ function renderPicker(keepScroll){
+  const box=document.querySelector('#modalRoot .modalbox'),y=keepScroll&&box?box.scrollTop:0;
+  const cat=zagChillCatalogue(),q=draft.q.trim().toLowerCase();
+  const groups=CATS.map(([c,name])=>{const list=cat[c].filter(x=>!q||x.toLowerCase().includes(q));if(!list.length)return '';
+   return `<div class="zagChillGroup">${name.toUpperCase()} DAY</div><div class="zagChillList">${list.map(ex=>`<button type="button" class="zagChillChip ${draft.sel.has(ex)?'sel':''}" data-ex="${esc(ex)}" onclick="zagChillTap(this)">${esc(ex)}</button>`).join('')}</div>`}).join('');
+  modal('Chill Mode',`<p class=small style="margin-top:0">Press the exercises you want to track. Your workout page becomes a simple <b>Push / Pull / Legs</b> split with just these exercises. Pick the day you're doing and log only what you want, then do the rest of your workout your own way.</p>
+  <div class="zagChillSeg"><button type="button" class="${draft.mode==='week'?'sel':''}" onclick="zagChillMode('week')"><b>Week</b><small>Follow the 8-week progression</small></button><button type="button" class="${draft.mode==='stick'?'sel':''}" onclick="zagChillMode('stick')"><b>Stick</b><small>Just keep track (Stick Week)</small></button></div>
+  <input class="zagChillSearch" type="search" placeholder="Search exercises" value="${esc(draft.q)}" oninput="zagChillSearch(this.value)">
+  <div id="zagChillGroups">${groups||'<p class=note>No exercises match.</p>'}</div>
+  <div class="zagChillSticky"><div class="zagChillCount">${draft.sel.size} selected</div><button type="button" class="cdBtn" style="margin-top:6px" onclick="zagChillStart()">${zagChillOn()?'Save my exercises':'Start Chill Mode'}</button><div id="zagChillMsg" class=note></div></div>`);
+  const nb=document.querySelector('#modalRoot .modalbox');if(nb&&y)nb.scrollTop=y;
+ }
+ window.zagChillTap=function(el){const ex=el.getAttribute('data-ex');if(draft.sel.has(ex))draft.sel.delete(ex);else draft.sel.add(ex);el.classList.toggle('sel',draft.sel.has(ex));const n=document.querySelector('.zagChillCount');if(n)n.textContent=draft.sel.size+' selected'};
+ window.zagChillMode=function(m){draft.mode=m;renderPicker(true)};
+ window.zagChillSearch=function(v){draft.q=v;const cat=zagChillCatalogue(),q=v.trim().toLowerCase();const g=document.getElementById('zagChillGroups');if(!g)return;
+  g.innerHTML=CATS.map(([c,name])=>{const list=cat[c].filter(x=>!q||x.toLowerCase().includes(q));if(!list.length)return '';return `<div class="zagChillGroup">${name.toUpperCase()} DAY</div><div class="zagChillList">${list.map(ex=>`<button type="button" class="zagChillChip ${draft.sel.has(ex)?'sel':''}" data-ex="${esc(ex)}" onclick="zagChillTap(this)">${esc(ex)}</button>`).join('')}</div>`}).join('')||'<p class=note>No exercises match.</p>'};
+ window.zagChillStart=function(){
+  if(!draft||!draft.sel.size){const m=document.getElementById('zagChillMsg');if(m)m.textContent='Pick at least one exercise.';return}
+  const cat=zagChillCatalogue(),all=[...cat.push,...cat.pull,...cat.legs],list=all.filter(x=>draft.sel.has(x));
+  const c=chill();
+  if(!zagChillOn()){
+   // Keep the current split exactly as it is, to put back when Chill Mode is switched off.
+   st.chillGoat=JSON.parse(JSON.stringify({days:st.days,plannedDays:st.plannedDays||null,splitName:st.splitName,day:st.day,recommendedDay:st.recommendedDay,tempSwaps:st.tempSwaps||{},stickWeek:!!st.stickWeek,draft:st.draft||{}}));
+   st.draft={};st.tempSwaps={};
+  }
+  const keepDay=zagChillOn()&&st.days[st.day]?st.days[st.day][0]:null;
+  const old=zagChillOn()?st.days:[];
+  const days=buildDays(list);
+  // Re-picking keeps each day's positions (and weeks) where the exercise is still there.
+  days.forEach(d=>{const prev=old.find(o=>o[0]===d[0]);if(prev&&prev[3])d[3]=JSON.parse(JSON.stringify(prev[3]))});
+  st.days=days;st.plannedDays=JSON.parse(JSON.stringify(days));st.splitName='Chill Mode';
+  const at=keepDay?days.findIndex(d=>d[0]===keepDay):-1;st.day=at>=0?at:0;st.recommendedDay=st.day;
+  c.on=true;c.exercises=list;c.mode=draft.mode;st.stickWeek=draft.mode==='stick';
+  save();closeModal();home();
+ };
+ window.zagChillOff=function(){
+  const g=st.chillGoat,c=chill();
+  if(g&&Array.isArray(g.days)&&g.days.length){
+   st.days=g.days;st.plannedDays=g.plannedDays||JSON.parse(JSON.stringify(g.days));st.splitName=g.splitName||'The Goat Split';
+   st.day=Math.min(Math.max(0,Number(g.day)||0),st.days.length-1);st.recommendedDay=Number.isInteger(g.recommendedDay)?g.recommendedDay:st.day;
+   st.tempSwaps=g.tempSwaps||{};st.stickWeek=!!g.stickWeek;st.draft=g.draft||{};
+  }
+  c.on=false;delete st.chillGoat;save();home();
+ };
+ // Loading another split while in Chill Mode leaves Chill Mode (the chosen split replaces it).
+ ['loadSplit','loadSplitFromEditor','loadOriginal'].forEach(name=>{const f=window[name];if(typeof f!=='function')return;window[name]=function(){if(zagChillOn()){chill().on=false;delete st.chillGoat}return f.apply(this,arguments)}});
+ // In Chill Mode only the exercises actually logged move on a week (the others weren't done).
+ const baseAdvance=zagAdvanceDayWeeks;
+ zagAdvanceDayWeeks=function(i){
+  if(!zagChillOn())return baseAdvance.apply(this,arguments);
+  const idx=i===undefined?st.day:i,d=st.days[idx];if(!d)return;
+  const rec=st.history&&st.history[0],done=new Set(((rec&&rec.sets)||[]).map(x=>x.exercise)),eff=zagEffectiveMains(idx);
+  zagDaySlots(idx).forEach((slot,j)=>{if(!done.has(slot.x)&&!done.has(eff[j]))return;const w=zagClampWeek(slot.w);zagSetLinkedWeek(zagSlotLinkKey(d[0],j,slot.x),w>=8?1:w+1)});
+ };
+ // A state restored from the cloud without the saved split can't be in Chill Mode.
+ try{if(st.chill&&st.chill.on&&!st.chillGoat)st.chill.on=false}catch(_){}
+})();
+// After signing in: open Home and point to the glowing info buttons.
+window.zagSignedInWelcome=function(name){
+ try{closeModal()}catch(_){}
+ try{home()}catch(_){}
+ setTimeout(()=>modal('Signed in',`<div class=note>Signed in as ${esc(name||'Zag Science user')}.</div><p style="margin:12px 0 4px;font-size:16px;line-height:1.45"><b>Look for the flashing information buttons</b> to get started and learn how Zag Science works.</p><button class=pick onclick=closeModal()>Got it</button>`),150);
+};
+</script>
+<script id="zag-free-weight-group-pbs">
+// 1.5: free weights (dumbbells, barbells, bench, weighted dips / pull ups ...) weigh the same in every
+// gym, so for groups their PB is the best from ANY gym. Machines (pin, plate loaded, cable, Smith, leg
+// press...) can feel different from gym to gym, so they still only count from the main gym's Maxes.
+(function(){
+ const MACHINE=/pin machine|plate loaded|cable|smith|machine|hack squat|leg press|pendulum|hip abductor|hip adductor|leg extension|hamstring curl|calf raise|pulldown|t-bar|high row|lower back/i;
+ const FREE=/dumbbell|barbell|bench press|weighted|deadlift|squat|rack pull|shrug|log press|landmine|plate front raise|skull crusher|lunge|kettlebell|ez bar|pull up|chin up|dips/i;
+ window.zagIsFreeWeight=function(ex){ex=String(ex||'');return !MACHINE.test(ex)&&FREE.test(ex)};
+ const mainOnly=zagCurrentPBValues;
+ zagCurrentPBValues=function(){
+  const out=mainOnly();
+  try{
+   const G=zagGyms();
+   G.list.forEach(function(g){
+    if(g.id===G.main||!st.gymData||!st.gymData[g.id])return;
+    const m=st.gymData[g.id].max||{};
+    Object.keys(m).forEach(function(ex){
+     const kg=Number(m[ex]||0);if(!(Number.isFinite(kg)&&kg>0)||!zagIsFreeWeight(ex))return;
+     const key=zagCanon(ex),v=Math.round(kg*1000)/1000;
+     if(v>(out[key]||0))out[key]=v;
+    });
+   });
+  }catch(e){console.warn('Other-gym free-weight PBs skipped',e)}
+  return out;
+ };
+ // A free-weight PB at another gym updates the groups straight away.
+ ['zagGymRecordPB','zagGymSetMax'].forEach(function(name){
+  const f=window[name];if(typeof f!=='function')return;
+  window[name]=function(gid,ex){const r=f.apply(this,arguments);try{if(r&&zagIsFreeWeight(ex)&&typeof zagQueuePublishPBs==='function')zagQueuePublishPBs()}catch(_){}return r};
+ });
+})();
+</script>
+
+
 
 
 </body></html>
