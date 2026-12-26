@@ -19,10 +19,12 @@ public struct ZagCardioActivityAttributes: ActivityAttributes {
         }
     }
     public var activity: String   // "Run", "Swim", ...
-    public var icon: String       // emoji for the activity
-    public init(activity: String, icon: String) {
+    public var icon: String       // emoji for the activity (fallback)
+    public var art: String        // picture key: run, treadmill, walk, bike, spin, swim, rower, cross, stairs
+    public init(activity: String, icon: String, art: String = "") {
         self.activity = activity
         self.icon = icon
+        self.art = art
     }
 }
 #endif

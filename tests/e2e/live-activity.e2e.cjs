@@ -26,7 +26,7 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   await S(() => { zagCdTimer('run'); });
   await page.waitForTimeout(50);
   la = await S(() => window.__la);
-  ok(la.length === 1 && la[0][0] === 'start' && la[0][1].activity === 'Run' && la[0][1].icon === '🏃' && la[0][1].detail === 'Training' && Math.abs(la[0][1].start - Date.now()) < 5000, 'pressing Start shows "Run · Training" with the start time', la);
+  ok(la.length === 1 && la[0][0] === 'start' && la[0][1].activity === 'Run' && la[0][1].icon === '🏃' && la[0][1].art === 'run' && la[0][1].detail === 'Training' && Math.abs(la[0][1].start - Date.now()) < 5000, 'pressing Start shows "Run · Training" with the run picture and the start time', la);
   await S(() => { save(); save(); }); await page.waitForTimeout(50);
   ok((await S(() => window.__la)).length === 1, 'other saves while the timer runs do not restart it');
   await S(() => { zagCdTimer('run'); }); await page.waitForTimeout(50);

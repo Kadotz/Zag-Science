@@ -1170,6 +1170,9 @@ function processStreakCalendar(){
      let raw=h.date||h.when||h.timestamp||h.time;
      if(!raw)return false;
      let d=zagHistDate(h,raw);return !!d&&streakDayKey(d)===key;
+   })) || (st.cardio&&Array.isArray(st.cardio.sessions)&&st.cardio.sessions.some(c=>{
+     // 1.5: a cardio session (logged, timed, group "Beat it" or Apple Health import) counts as a trained day.
+     if(!c||!c.date)return false;const d=new Date(c.date);return !isNaN(d)&&streakDayKey(d)===key;
    }));
    if(!trained){
      if(st.streak.weekRest[wk] < Number(st.streakRestDays||0)){
@@ -7788,12 +7791,12 @@ function zagCdSide(side){
  };
  window.zagLiveActivityPayload=function(){
   const t=st&&st.cardio&&st.cardio.timer;if(!t||!t.start||!ZAG_CD_TYPES[t.type])return null;
-  return {activity:ZAG_CD_TYPES[t.type].name,icon:ZAG_CD_TYPES[t.type].ico,start:Number(t.start),detail:zagLiveActivityDetail(t)};
+  return {activity:ZAG_CD_TYPES[t.type].name,icon:ZAG_CD_TYPES[t.type].ico,art:(typeof ZAG_CD_IMG!=='undefined'&&ZAG_CD_IMG[t.type])||'',start:Number(t.start),detail:zagLiveActivityDetail(t)};
  };
  let last=null,busy=false,again=false;
  window.zagLiveActivitySync=async function(force){
   const p=plugin();if(!p)return;
-  const pay=zagLiveActivityPayload(),key=pay?pay.activity+'|'+pay.start+'|'+pay.detail:'';
+  const pay=zagLiveActivityPayload(),key=pay?pay.activity+'|'+pay.art+'|'+pay.start+'|'+pay.detail:'';
   if(!force&&key===last)return;
   if(busy){again=true;return}busy=true;last=key;
   try{if(pay)await p.start(pay);else await p.end()}catch(e){console.warn('Live Activity',e)}

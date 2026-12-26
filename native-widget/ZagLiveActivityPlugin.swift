@@ -32,6 +32,7 @@ public class ZagLiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         if #available(iOS 16.2, *) {
             let name = call.getString("activity") ?? "Cardio"
             let icon = call.getString("icon") ?? "🏃"
+            let art = call.getString("art") ?? ""
             let detail = call.getString("detail") ?? ""
             let startMs = call.getDouble("start") ?? Date().timeIntervalSince1970 * 1000
             Task {
@@ -41,7 +42,7 @@ public class ZagLiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                     return
                 }
                 do {
-                    let attributes = ZagCardioActivityAttributes(activity: name, icon: icon)
+                    let attributes = ZagCardioActivityAttributes(activity: name, icon: icon, art: art)
                     let state = ZagCardioActivityAttributes.ContentState(
                         startedAt: Date(timeIntervalSince1970: startMs / 1000), detail: detail)
                     let activity = try Activity.request(
