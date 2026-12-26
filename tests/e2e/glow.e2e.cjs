@@ -35,7 +35,7 @@ let pass = 0, fail = 0; const ok = (c, l, d) => { if (c) pass++; else { fail++; 
     // Gym picker.
     await page.evaluate(() => { workout(); zagPickWorkoutGym(); }); await page.waitForTimeout(700); await page.evaluate(() => closeModal());
     // Workout guide to the last page.
-    await page.evaluate(() => { zagOpenWorkoutGuide(); for (let i = 0; i < 30; i++) { if (/^Done/.test(document.getElementById('zgNext').textContent)) break; zagGuideMove(1); } }); await page.waitForTimeout(700);
+    await page.evaluate(() => { zagOpenWorkoutGuide(); for (let i = 0; i < zagWorkoutGuideCount() - 1; i++) zagGuideMove(1); }); await page.waitForTimeout(700);
     await page.evaluate(() => zagCloseWorkoutGuide());
     const part = await glows(page);
     ok(tipsMid && !part.tips && !part.pro && !part.gymCard && !part.gymBar && !part.guide && part.howto, 'tips (last page), Pro, gyms and the guide (last page) stop glowing; How to still glows', { tipsMid, part });

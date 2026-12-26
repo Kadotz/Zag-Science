@@ -32,7 +32,7 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   ok(await S(() => zagHowToPage()) === 4, 'swipe right goes back a picture');
   // Skip (top right)
   const skip = await S(() => { const r = document.getElementById('zagInfoCloseTop').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
-  ok(skip[0] > 300 && skip[1] < 60, 'Skip sits over the drawn Skip button', skip);
+  ok(skip[0] > 300 && skip[1] > 50 && skip[1] < 110, 'Skip sits over the drawn Skip button', skip);
   await page.mouse.click(skip[0], skip[1]); await page.waitForTimeout(80);
   ok(await S(() => !document.getElementById('zagInfoOverlayV6').classList.contains('open')), 'Skip closes the guide');
   ok(await S(() => !JSON.parse(localStorage.getItem('zagGlowSeenV1')).howto), 'skipping early keeps the How-to book glowing');

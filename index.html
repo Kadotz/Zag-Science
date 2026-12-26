@@ -3101,8 +3101,9 @@ document.addEventListener("visibilitychange",()=>{
  function slides(){return [...overlay.querySelectorAll(".zagInfoSlide")]}
  function showInfoPage(n){
    const all=slides();
-   zagInfoPage=Math.max(0,Math.min(all.length-1,n));
-   all.forEach((x,i)=>x.classList.toggle("active",i===zagInfoPage));
+   const was=zagInfoPage;zagInfoPage=Math.max(0,Math.min(all.length-1,n));
+   all.forEach((x,i)=>{x.classList.toggle("prev",i===was&&was!==zagInfoPage);x.classList.toggle("active",i===zagInfoPage)});
+   clearTimeout(showInfoPage._t);showInfoPage._t=setTimeout(()=>all.forEach(x=>x.classList.remove("prev")),260);
    const img=all[zagInfoPage]&&all[zagInfoPage].querySelector("img");
    if(img&&blur)blur.style.backgroundImage='url("'+img.getAttribute("src")+'")';
    // Load the next picture early so tapping on feels instant.
@@ -3116,9 +3117,10 @@ document.addEventListener("visibilitychange",()=>{
  }
  window.openZagInfo=function(e){
    if(e){e.preventDefault();e.stopPropagation();}
-   showInfoPage(0);swiped=false;
+   slides().forEach(x=>{const im=x.querySelector("img");if(im){im.loading="eager";if(im.decode)im.decode().catch(()=>{})}});
+   zagInfoPage=0;showInfoPage(0);swiped=false;
    overlay.classList.add("open");
-   if(window.zagFitGuide)zagFitGuide(frame,0.018,1080/2336,0.985);
+   if(window.zagFitGuide)zagFitGuide(frame,0.075,1080/2340,0.99);
    overlay.setAttribute("aria-hidden","false");
  };
  window.closeZagInfo=closeInfo;
@@ -6997,7 +6999,7 @@ function zagStrengthSVG(records,selected,period,interval,showBodyweight){
    if(tips&&tips.classList.contains('open')&&typeof zagTipImages!=='undefined'&&zagTipIndex>=zagTipImages.length-1)mark('tips');
    // Workout guide (i book): the last page reached.
    const g=document.getElementById('zagWorkoutGuide'),n=document.getElementById('zgNext');
-   if(g&&g.classList.contains('open')&&n&&/^Done/.test(n.textContent.trim()))mark('guide');
+   if(g&&g.classList.contains('open')&&((n&&/^Done/.test(n.textContent.trim()))||(window.zagWorkoutGuidePage&&window.zagWorkoutGuideCount&&zagWorkoutGuidePage()>=zagWorkoutGuideCount()-1)))mark('guide');
    // Zag Pro: opened.
    const pro=document.getElementById('zagProOverlay');if(pro&&pro.classList.contains('open'))mark('pro');
    // Gyms: the gym picker or gym list opened.
@@ -7990,13 +7992,13 @@ window.zagSignedInWelcome=function(name){
 html body #zagInfoOverlayV6{position:fixed!important;inset:0!important;z-index:2147483000!important;background:#000!important}
 html body #zagInfoOverlayV6.open{display:block!important}
 html body #zagInfoOverlayV6 #zagInfoPanelV6{position:absolute!important;inset:0!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#05050c!important;overflow:hidden!important;transform:none!important}
-html body #zagHTBlur{position:absolute;inset:-30px;background-size:cover;background-position:center;filter:blur(18px) brightness(.45);transform:scale(1.08)}
-html body #zagHTFrame{position:absolute!important;left:50%!important;top:env(safe-area-inset-top,0px)!important;bottom:env(safe-area-inset-bottom,0px)!important;aspect-ratio:1080/2336;max-width:100vw;transform:translateX(-50%)!important;cursor:pointer;-webkit-tap-highlight-color:transparent}
-html body #zagHTFrame .zagInfoSlide{position:absolute!important;inset:0!important;display:none!important;background:none!important;opacity:1!important;transform:none!important;animation:none}
-html body #zagHTFrame .zagInfoSlide.active{display:block!important;animation:zagHTIn .28s ease-out}
+html body #zagHTBlur{position:absolute;inset:0;background-size:cover;background-position:center top;background-repeat:no-repeat;filter:none;transform:none}html body #zagHTBlur:after{content:'';position:absolute;left:0;right:0;top:0;height:calc(env(safe-area-inset-top,0px) + 30px);background:linear-gradient(#0b0712 55%,rgba(11,7,18,0))}
+html body #zagHTFrame{position:absolute!important;left:50%!important;top:env(safe-area-inset-top,0px)!important;bottom:env(safe-area-inset-bottom,0px)!important;aspect-ratio:1080/2340;max-width:100vw;transform:translateX(-50%)!important;cursor:pointer;-webkit-tap-highlight-color:transparent}
+html body #zagHTFrame .zagInfoSlide{position:absolute!important;inset:0!important;display:block!important;background:none!important;opacity:0;visibility:hidden;z-index:0;transform:none!important;animation:none}html body #zagHTFrame .zagInfoSlide.prev{opacity:1;visibility:visible;z-index:1}
+html body #zagHTFrame .zagInfoSlide.active{opacity:1;visibility:visible;z-index:2;animation:zagGuideFade .16s ease-out}@keyframes zagGuideFade{from{opacity:0}to{opacity:1}}
 html body #zagHTFrame .zagInfoSlide img{width:100%;height:100%;object-fit:cover;display:block;user-select:none;-webkit-user-select:none;pointer-events:none}
 @keyframes zagHTIn{from{opacity:.35;transform:scale(.985)}to{opacity:1;transform:none}}
-html body #zagHTFrame #zagInfoCloseTop{position:absolute!important;right:1.5%!important;top:1%!important;left:auto!important;width:19%!important;height:4.6%!important;min-width:0!important;min-height:0!important;padding:0!important;border:0!important;border-radius:20px!important;background:transparent!important;box-shadow:none!important;z-index:3!important;display:block!important;opacity:1!important;pointer-events:auto!important;cursor:pointer}
+html body #zagHTFrame #zagInfoCloseTop{position:absolute!important;right:1%!important;top:6.6%!important;left:auto!important;width:19%!important;height:4.6%!important;min-width:0!important;min-height:0!important;padding:0!important;border:0!important;border-radius:20px!important;background:transparent!important;box-shadow:none!important;z-index:3!important;display:block!important;opacity:1!important;pointer-events:auto!important;cursor:pointer}
 </style>
 <style id="zag-howto-v15-hide-old">html body #zagInfoOverlayV6 .zagOverlayControls{display:none!important}</style>
 
@@ -8273,10 +8275,10 @@ html body #zagTipsOverlay.zagTipsV15{position:fixed!important;inset:0!important;
 html body #zagTipsOverlay.zagTipsV15:not(.open){display:none!important}
 html body #zagTipsOverlay.zagTipsV15.open{display:block!important}
 html body #zagTPPanel{position:absolute;inset:0;overflow:hidden;background:#05050c}
-html body #zagTPBlur{position:absolute;inset:-30px;background-size:cover;background-position:center;filter:blur(18px) brightness(.45);transform:scale(1.08)}
+html body #zagTPBlur{position:absolute;inset:0;background-size:cover;background-position:center top;background-repeat:no-repeat;filter:none;transform:none}html body #zagTPBlur:after{content:'';position:absolute;left:0;right:0;top:0;height:calc(env(safe-area-inset-top,0px) + 30px);background:linear-gradient(#0b0712 55%,rgba(11,7,18,0))}
 html body #zagTPFrame{position:absolute;left:50%;top:env(safe-area-inset-top,0px);bottom:env(safe-area-inset-bottom,0px);aspect-ratio:1080/2340;max-width:100vw;transform:translateX(-50%);cursor:pointer;-webkit-tap-highlight-color:transparent}
-html body #zagTPFrame .zagTPSlide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;user-select:none;-webkit-user-select:none;pointer-events:none}
-html body #zagTPFrame .zagTPSlide.active{display:block;animation:zagHTIn .28s ease-out}
+html body #zagTPFrame .zagTPSlide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;opacity:0;visibility:hidden;z-index:0;user-select:none;-webkit-user-select:none;pointer-events:none}
+html body #zagTPFrame .zagTPSlide.prev{opacity:1;visibility:visible;z-index:1}html body #zagTPFrame .zagTPSlide.active{opacity:1;visibility:visible;z-index:2;animation:zagGuideFade .16s ease-out}
 html body #zagTPSkip{position:absolute;right:1%;top:7.4%;width:19%;height:4.8%;border:0;padding:0;margin:0;background:transparent;border-radius:20px;z-index:3;cursor:pointer}
 @keyframes zagHTIn{from{opacity:.35;transform:scale(.985)}to{opacity:1;transform:none}}
 </style>
@@ -8292,13 +8294,14 @@ html body #zagTPSkip{position:absolute;right:1%;top:7.4%;width:19%;height:4.8%;b
  let swiped=false,sx=null,sy=null;
  function show(n){
   const all=[...frame.querySelectorAll('.zagTPSlide')];
-  zagTipIndex=Math.max(0,Math.min(all.length-1,n));
-  all.forEach(function(x,i){x.classList.toggle('active',i===zagTipIndex)});
+  const was=zagTipIndex;zagTipIndex=Math.max(0,Math.min(all.length-1,n));
+  all.forEach(function(x,i){x.classList.toggle('prev',i===was&&was!==zagTipIndex);x.classList.toggle('active',i===zagTipIndex)});
+  clearTimeout(show._t);show._t=setTimeout(function(){all.forEach(function(x){x.classList.remove('prev')})},260);
   blur.style.backgroundImage='url("'+imgs[zagTipIndex]+'")';
   if(all[zagTipIndex+1])all[zagTipIndex+1].loading='eager';
  }
  zagRenderTip=window.zagRenderTip=function(){show(zagTipIndex)};
- zagOpenTips=window.zagOpenTips=function(){swiped=false;show(0);o.classList.add('open');o.setAttribute('aria-hidden','false');if(window.zagFitGuide)zagFitGuide(frame,0.08,1080/2340)};
+ zagOpenTips=window.zagOpenTips=function(){swiped=false;frame.querySelectorAll('.zagTPSlide').forEach(function(im){im.loading='eager';if(im.decode)im.decode().catch(function(){})});zagTipIndex=0;show(0);o.classList.add('open');o.setAttribute('aria-hidden','false');if(window.zagFitGuide)zagFitGuide(frame,0.08,1080/2340)};
  zagCloseTips=window.zagCloseTips=function(){o.classList.remove('open');o.setAttribute('aria-hidden','true')};
  zagStepTip=window.zagStepTip=function(d){show(zagTipIndex+d)};
  window.zagTipsPage=function(){return zagTipIndex};
@@ -8334,8 +8337,53 @@ html body #zagTPSkip{position:absolute;right:1%;top:7.4%;width:19%;height:4.8%;b
   st('bottom','auto');st('right','auto');st('transform','none');st('max-width','none');st('aspect-ratio','auto');
  };
  window.addEventListener('resize',function(){
-  if(document.getElementById('zagInfoOverlayV6')?.classList.contains('open'))zagFitGuide(document.getElementById('zagHTFrame'),0.018,1080/2336,0.985);
+  if(document.getElementById('zagInfoOverlayV6')?.classList.contains('open'))zagFitGuide(document.getElementById("zagHTFrame"),0.075,1080/2340,0.99);
   if(document.getElementById('zagTipsOverlay')?.classList.contains('open'))zagFitGuide(document.getElementById('zagTPFrame'),0.08,1080/2340);
  });
+})();
+</script>
+
+<style id="zag-workout-guide-v15-style">
+/* 1.5: the workout page guide (i book) = 10 full-screen pictures, same as How-to and Tips:
+   tap = next page, swipe right = back, Skip (top right) closes, tapping the last page closes. */
+html body #zagWorkoutGuide.zagWGV15{position:fixed!important;inset:0!important;z-index:2147483000!important;padding:0!important;background:#000!important}
+html body #zagWorkoutGuide.zagWGV15:not(.open){display:none!important}
+html body #zagWorkoutGuide.zagWGV15.open{display:block!important}
+html body #zagWGPanel{position:absolute;inset:0;overflow:hidden;background:#05050c}
+html body #zagWGBlur{position:absolute;inset:0;background-size:cover;background-position:center top;background-repeat:no-repeat}html body #zagWGBlur:after{content:'';position:absolute;left:0;right:0;top:0;height:calc(env(safe-area-inset-top,0px) + 30px);background:linear-gradient(#0b0712 55%,rgba(11,7,18,0))}
+html body #zagWGFrame{position:absolute;left:50%;top:env(safe-area-inset-top,0px);bottom:env(safe-area-inset-bottom,0px);aspect-ratio:1080/2340;max-width:100vw;transform:translateX(-50%);cursor:pointer;-webkit-tap-highlight-color:transparent}
+html body #zagWGFrame .zagWGSlide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;opacity:0;visibility:hidden;z-index:0;user-select:none;-webkit-user-select:none;pointer-events:none}
+html body #zagWGFrame .zagWGSlide.prev{opacity:1;visibility:visible;z-index:1}html body #zagWGFrame .zagWGSlide.active{opacity:1;visibility:visible;z-index:2;animation:zagGuideFade .16s ease-out}
+html body #zagWGSkip{position:absolute;right:1%;top:7.4%;width:19%;height:4.8%;border:0;padding:0;margin:0;background:transparent;border-radius:20px;z-index:3;cursor:pointer}
+</style>
+<script id="zag-workout-guide-v15">
+(function(){
+ const old=document.getElementById('zagWorkoutGuide');if(!old)return;
+ // Fresh node: drops the old Previous/Next panel and its swipe listeners.
+ const o=old.cloneNode(false);old.parentNode.replaceChild(o,old);
+ const N=10,imgs=[];for(let i=1;i<=N;i++)imgs.push('assets/images/workout-'+String(i).padStart(2,'0')+'.webp');
+ o.classList.add('zagWGV15');o.setAttribute('aria-label','Workout guide');
+ o.innerHTML='<div id="zagWGPanel"><div id="zagWGBlur" aria-hidden="true"></div><div id="zagWGFrame">'+imgs.map(function(s,i){return '<img class="zagWGSlide'+(i?'':' active')+'" src="'+s+'" alt="Workout guide, page '+(i+1)+' of '+N+'" draggable="false"'+(i>1?' loading="lazy"':'')+'>'}).join('')+'<button id="zagWGSkip" type="button" aria-label="Skip workout guide"></button></div></div>';
+ const frame=document.getElementById('zagWGFrame'),blur=document.getElementById('zagWGBlur');
+ let idx=0,swiped=false,sx=null,sy=null;
+ function show(n){
+  const all=[...frame.querySelectorAll('.zagWGSlide')];
+  const was=idx;idx=Math.max(0,Math.min(all.length-1,n));
+  all.forEach(function(x,i){x.classList.toggle('prev',i===was&&was!==idx);x.classList.toggle('active',i===idx)});
+  clearTimeout(show._t);show._t=setTimeout(function(){all.forEach(function(x){x.classList.remove('prev')})},260);
+  blur.style.backgroundImage='url("'+imgs[idx]+'")';
+  if(all[idx+1])all[idx+1].loading='eager';
+ }
+ function fit(){if(window.zagFitGuide)zagFitGuide(frame,0.08,1080/2340)}
+ window.zagWorkoutGuidePage=function(){return idx};
+ window.zagWorkoutGuideCount=function(){return N};
+ window.zagOpenWorkoutGuide=function(){swiped=false;frame.querySelectorAll('.zagWGSlide').forEach(function(im){im.loading='eager';if(im.decode)im.decode().catch(function(){})});idx=0;show(0);o.classList.add('open');o.setAttribute('aria-hidden','false');fit()};
+ window.zagCloseWorkoutGuide=function(){o.classList.remove('open');o.setAttribute('aria-hidden','true')};
+ window.zagGuideMove=function(d){if(d>0&&idx>=N-1){zagCloseWorkoutGuide();return}show(idx+d)};
+ document.getElementById('zagWGSkip').addEventListener('click',function(e){e.preventDefault();e.stopPropagation();zagCloseWorkoutGuide()});
+ o.addEventListener('click',function(e){if(e.target.closest('#zagWGSkip'))return;e.preventDefault();e.stopPropagation();if(swiped){swiped=false;return}zagGuideMove(1)});
+ o.addEventListener('touchstart',function(e){const t=e.touches[0];sx=t.clientX;sy=t.clientY},{passive:true});
+ o.addEventListener('touchend',function(e){if(sx===null)return;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;sx=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.3){swiped=true;setTimeout(function(){swiped=false},400);show(idx+(dx>0?-1:1))}},{passive:true});
+ window.addEventListener('resize',function(){if(o.classList.contains('open'))fit()});
 })();
 </script>
