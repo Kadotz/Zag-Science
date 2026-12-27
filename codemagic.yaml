@@ -27,10 +27,10 @@ workflows:
           cat > zag-native-entry.js <<'EOF'
           import { LocalNotifications } from '@capacitor/local-notifications';
           import { PushNotifications } from '@capacitor/push-notifications';
-          import { registerPlugin } from '@capacitor/core';
+          import { registerPlugin, CapacitorHttp } from '@capacitor/core';
           import { createClient } from '@supabase/supabase-js';
           import { App } from '@capacitor/app';
-          window.ZagNativePlugins = { LocalNotifications, PushNotifications, ZagWidget: registerPlugin('ZagWidget'), ZagPurchases: registerPlugin('ZagPurchases'), ZagHealth: registerPlugin('ZagHealth'), ZagStackScan: registerPlugin('ZagStackScan'), ZagLiveActivity: registerPlugin('ZagLiveActivity'), App };
+          window.ZagNativePlugins = { LocalNotifications, PushNotifications, ZagWidget: registerPlugin('ZagWidget'), ZagPurchases: registerPlugin('ZagPurchases'), ZagHealth: registerPlugin('ZagHealth'), ZagStackScan: registerPlugin('ZagStackScan'), ZagLiveActivity: registerPlugin('ZagLiveActivity'), CapacitorHttp, App };
           // Supabase is bundled at the fixed version in package.json instead of downloaded at launch.
           window.supabase = window.supabase || { createClient };
           EOF
@@ -105,10 +105,10 @@ workflows:
           cat > zag-native-entry.js <<'EOF'
           import { LocalNotifications } from '@capacitor/local-notifications';
           import { PushNotifications } from '@capacitor/push-notifications';
-          import { registerPlugin } from '@capacitor/core';
+          import { registerPlugin, CapacitorHttp } from '@capacitor/core';
           import { createClient } from '@supabase/supabase-js';
           import { App } from '@capacitor/app';
-          window.ZagNativePlugins = { LocalNotifications, PushNotifications, ZagWidget: registerPlugin('ZagWidget'), ZagPurchases: registerPlugin('ZagPurchases'), ZagHealth: registerPlugin('ZagHealth'), ZagStackScan: registerPlugin('ZagStackScan'), ZagLiveActivity: registerPlugin('ZagLiveActivity'), App };
+          window.ZagNativePlugins = { LocalNotifications, PushNotifications, ZagWidget: registerPlugin('ZagWidget'), ZagPurchases: registerPlugin('ZagPurchases'), ZagHealth: registerPlugin('ZagHealth'), ZagStackScan: registerPlugin('ZagStackScan'), ZagLiveActivity: registerPlugin('ZagLiveActivity'), CapacitorHttp, App };
           // Supabase is bundled at the fixed version in package.json instead of downloaded at launch.
           window.supabase = window.supabase || { createClient };
           EOF

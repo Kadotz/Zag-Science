@@ -8390,3 +8390,226 @@ html body #zagWGSkip{position:absolute;right:1%;top:7.4%;width:19%;height:4.8%;b
  window.addEventListener('resize',function(){if(o.classList.contains('open'))fit()});
 })();
 </script>
+
+<style id="zag-unit-fix-style">
+.zagUFBox{border:1px solid #b53bd5;background:#190b26;border-radius:12px;padding:12px;margin:12px 0 4px}
+.zagUFBox h3{margin:0 0 4px;font-size:16px;color:#fff}
+.zagUFRow{display:block;margin-top:10px;font-size:13px;color:#e7c6ff}
+.zagUFRow select{width:100%;font-size:16px;margin-top:4px}
+.zagUFOpt{display:flex;gap:8px;align-items:flex-start;margin-top:8px;padding:10px;border:1px solid #5a2a73;border-radius:10px;background:#12081c;font-size:14px;line-height:1.4;color:#fff}
+.zagUFOpt input{margin-top:3px;flex:none}
+.zagUFPrev{margin-top:10px;font-size:13px;line-height:1.5;color:#e9dcf5}
+.zagUFPrev b{color:#fff}
+</style>
+<script id="zag-unit-fix">
+// 1.5: PB Logging Mistakes → "Logged in the wrong unit?". Pick a gym + exercise and convert every saved
+// number for it (workout sets, PB log, max, typed-in max, today's unsaved sets, the machine's weight stack)
+// from pounds to kilograms or the other way round. Undo is kept until the next conversion.
+(function(){
+ const LB=2.20462262185;
+ function r3(v){return Math.round(Number(v)*1000)/1000}
+ function gymsList(){return zagGyms().list}
+ // Exercises that have any saved number at this gym.
+ function exercisesFor(gid){
+  const set=new Set(),maps=zagGymMaps(gid);
+  (Array.isArray(st.history)?st.history:[]).forEach(function(h){if(zagHistGym(h)!==gid||!h||!Array.isArray(h.sets))return;h.sets.forEach(function(v){if(v&&typeof v.exercise==='string'&&Number(v.kg)>0)set.add(zagCanon(v.exercise))})});
+  Object.keys(maps.max||{}).forEach(function(ex){if(Number(maps.max[ex])>0)set.add(zagCanon(ex))});
+  Object.keys(maps.prHistory||{}).forEach(function(ex){if(Array.isArray(maps.prHistory[ex])&&maps.prHistory[ex].length)set.add(zagCanon(ex))});
+  return [...set].sort(function(a,b){return a.localeCompare(b)});
+ }
+ function same(a,b){return zagCanon(a)===zagCanon(b)}
+ // What would change (also used for the preview).
+ function survey(gid,ex){
+  const maps=zagGymMaps(gid);let sets=0,logs=0,hiSet=0;
+  (Array.isArray(st.history)?st.history:[]).forEach(function(h){if(zagHistGym(h)!==gid||!h||!Array.isArray(h.sets))return;h.sets.forEach(function(v){if(v&&typeof v.exercise==='string'&&same(v.exercise,ex)&&Number(v.kg)>0){sets++;hiSet=Math.max(hiSet,Number(v.kg))}})});
+  Object.keys(maps.prHistory||{}).forEach(function(n){if(same(n,ex)&&Array.isArray(maps.prHistory[n]))logs+=maps.prHistory[n].length});
+  let max=0;Object.keys(maps.max||{}).forEach(function(n){if(same(n,ex))max=Math.max(max,Number(maps.max[n])||0)});
+  return {sets,logs,max,hiSet};
+ }
+ window.zagUnitFixFactor=function(dir){return dir==='lb2kg'?1/LB:LB};
+ // dir 'lb2kg': the numbers were really pounds (saved as if kg) → divide by 2.2046.
+ // dir 'kg2lb': the numbers were really kilograms (saved as if lb) → multiply by 2.2046.
+ window.zagUnitFixApply=function(gid,ex,dir){
+  const f=zagUnitFixFactor(dir),maps=zagGymMaps(gid),main=zagGymIsMain(gid);
+  const undo={gid,ex,dir,at:Date.now(),hist:[],pr:{},max:{},manual:null,draft:{},stack:null};
+  (Array.isArray(st.history)?st.history:[]).forEach(function(h,hi){
+   if(zagHistGym(h)!==gid||!h||!Array.isArray(h.sets))return;
+   h.sets.forEach(function(v,si){if(v&&typeof v.exercise==='string'&&same(v.exercise,ex)&&Number(v.kg)>0){undo.hist.push([hi,si,v.kg]);v.kg=r3(Number(v.kg)*f)}});
+  });
+  Object.keys(maps.prHistory||{}).forEach(function(n){
+   if(!same(n,ex)||!Array.isArray(maps.prHistory[n]))return;
+   undo.pr[n]=JSON.parse(JSON.stringify(maps.prHistory[n]));
+   maps.prHistory[n].forEach(function(p){if(!p)return;if(Number(p.to)>0)p.to=r3(Number(p.to)*f);if(Number(p.from)>0)p.from=r3(Number(p.from)*f)});
+  });
+  Object.keys(maps.max||{}).forEach(function(n){if(same(n,ex)&&Number(maps.max[n])>0){undo.max[n]=maps.max[n];maps.max[n]=r3(Number(maps.max[n])*f)}});
+  if(main){
+   const manual=zagManualPBOverrides();
+   Object.keys(manual).forEach(function(n){if(same(n,ex)&&manual[n]&&Number(manual[n].kg)>0){undo.manual=undo.manual||{};undo.manual[n]=JSON.parse(JSON.stringify(manual[n]));manual[n].kg=r3(Number(manual[n].kg)*f)}});
+   if(undo.manual)localStorage.setItem(zagManualPBKey,JSON.stringify(manual));
+  }
+  // Today's not-yet-finished sets for this exercise (only when it's the gym you're training at).
+  if(zagActiveGymId()===gid)Object.keys(st.draft||{}).forEach(function(key){
+   const m=/^([^|]*)\|([\s\S]*)\|(\d+)(\|#\d+)?$/.exec(key);const v=st.draft[key];
+   if(m&&same(m[2],ex)&&v&&v.kg!==''&&v.kg!=null&&Number(v.kg)>0){undo.draft[key]=v.kg;v.kg=r3(Number(v.kg)*f)}
+  });
+  // The machine's weight stack: the printed numbers stay, only their unit changes.
+  const stacks=maps.stacks||{};
+  Object.keys(stacks).forEach(function(n){
+   const s=stacks[n];if(!same(n,ex)||!s||!Array.isArray(s.values)||!s.values.length)return;
+   const want=dir==='lb2kg'?'lb':'kg';if(s.unit===want)return;
+   undo.stack={name:n,data:JSON.parse(JSON.stringify(s))};
+   s.unit=want;s.kg=s.values.map(function(x){return r3(want==='lb'?Number(x)/LB:Number(x))});
+  });
+  st.unitFixUndo=undo;
+  if(main){try{zagPBDirty=zagPBDirty||new Set();zagPBDirty.add(ex)}catch(_){}}
+  save();
+  if(main&&typeof zagPushOnePB==='function')zagPushOnePB(ex);
+  else if(typeof zagQueuePublishPBs==='function')zagQueuePublishPBs();
+  return undo;
+ };
+ window.zagUnitFixUndo=function(){
+  const u=st.unitFixUndo;if(!u)return false;
+  const maps=zagGymMaps(u.gid),main=zagGymIsMain(u.gid);
+  u.hist.forEach(function(x){const h=st.history&&st.history[x[0]];const v=h&&h.sets&&h.sets[x[1]];if(v)v.kg=x[2]});
+  Object.keys(u.pr).forEach(function(n){maps.prHistory[n]=u.pr[n]});
+  Object.keys(u.max).forEach(function(n){maps.max[n]=u.max[n]});
+  if(main&&u.manual){const manual=zagManualPBOverrides();Object.keys(u.manual).forEach(function(n){manual[n]=u.manual[n]});localStorage.setItem(zagManualPBKey,JSON.stringify(manual))}
+  Object.keys(u.draft).forEach(function(k){if(st.draft&&st.draft[k])st.draft[k].kg=u.draft[k]});
+  if(u.stack&&maps.stacks)maps.stacks[u.stack.name]=u.stack.data;
+  delete st.unitFixUndo;
+  if(main){try{zagPBDirty=zagPBDirty||new Set();zagPBDirty.add(u.ex)}catch(_){}}
+  save();
+  if(main&&typeof zagPushOnePB==='function')zagPushOnePB(u.ex);else if(typeof zagQueuePublishPBs==='function')zagQueuePublishPBs();
+  return true;
+ };
+ function fmt(v,unit){return (Math.round(Number(v)*10)/10)+' '+unit}
+ function preview(){
+  const gid=document.getElementById('zagUFGym').value,ex=document.getElementById('zagUFEx').value,dirEl=document.querySelector('input[name=zagUFDir]:checked');
+  const box=document.getElementById('zagUFPrev'),btn=document.getElementById('zagUFGo');
+  if(!ex||!dirEl){box.innerHTML='';btn.disabled=true;return}
+  const dir=dirEl.value,s=survey(gid,ex),f=zagUnitFixFactor(dir),u=weightUnit();
+  const shown=function(kg){return kgToDisplay(kg)};
+  box.innerHTML='<b>'+esc(ex)+'</b>: '+s.sets+' workout set'+(s.sets===1?'':'s')+', '+s.logs+' PB log line'+(s.logs===1?'':'s')+(s.max>0?'<br>Max '+esc(fmt(shown(s.max),u))+' → <b>'+esc(fmt(shown(s.max*f),u))+'</b>':'')+(s.hiSet>0?'<br>Heaviest set '+esc(fmt(shown(s.hiSet),u))+' → <b>'+esc(fmt(shown(s.hiSet*f),u))+'</b>':'');
+  btn.disabled=!(s.sets||s.logs||s.max);
+ }
+ window.zagUnitFixOpen=function(){
+  const gyms=gymsList(),gid=zagActiveGymId(),u=weightUnit();
+  const gymSel=gyms.length>1?'<label class=zagUFRow>Gym<select id=zagUFGym class=cell onchange="zagUnitFixFill()">'+gyms.map(function(g){return '<option value="'+esc(g.id)+'"'+(g.id===gid?' selected':'')+'>'+esc(g.name)+'</option>'}).join('')+'</select></label>':'<input type=hidden id=zagUFGym value="'+esc(gid)+'">';
+  const a=u==='kg'?['lb2kg','The machine was in <b>pounds</b>, but I logged the numbers as kg'] : ['kg2lb','The machine was in <b>kilograms</b>, but I logged the numbers as lb'];
+  const b=u==='kg'?['kg2lb','The machine was in <b>kilograms</b>, but I logged the numbers as lb (my unit was set to pounds)'] : ['lb2kg','The machine was in <b>pounds</b>, but I logged the numbers as kg (my unit was set to kilograms)'];
+  modal('Logged in the wrong unit?','<div class=note style="margin:4px 0 6px;line-height:1.5">If you\'ve been typing a machine\'s numbers in the wrong unit, pick the exercise and Zag Science converts all of it: workout history, PB log, max and the machine\'s weight stack.</div>'
+   +gymSel+'<label class=zagUFRow>Exercise<select id=zagUFEx class=cell onchange="zagUnitFixPreview()"></select></label>'
+   +'<label class=zagUFOpt><input type=radio name=zagUFDir value="'+a[0]+'" onchange="zagUnitFixPreview()"><span>'+a[1]+'</span></label>'
+   +'<label class=zagUFOpt><input type=radio name=zagUFDir value="'+b[0]+'" onchange="zagUnitFixPreview()"><span>'+b[1]+'</span></label>'
+   +'<div id=zagUFPrev class=zagUFPrev></div>'
+   +'<button id=zagUFGo class=pick style="margin-top:12px" disabled onclick="zagUnitFixGo()">Convert</button>'
+   +'<button class=btn style="width:100%;margin-top:8px" onclick="zagPBReview()">Back</button>');
+  zagUnitFixFill();
+ };
+ window.zagUnitFixFill=function(){
+  const gid=document.getElementById('zagUFGym').value,list=exercisesFor(gid),sel=document.getElementById('zagUFEx');
+  sel.innerHTML=list.length?'<option value="">Choose an exercise…</option>'+list.map(function(ex){return '<option value="'+esc(ex)+'">'+esc(ex)+'</option>'}).join(''):'<option value="">No saved weights at this gym yet</option>';
+  preview();
+ };
+ window.zagUnitFixPreview=preview;
+ window.zagUnitFixGo=function(){
+  const gid=document.getElementById('zagUFGym').value,ex=document.getElementById('zagUFEx').value,dirEl=document.querySelector('input[name=zagUFDir]:checked');
+  if(!ex||!dirEl)return;
+  const s=survey(gid,ex);
+  if(!confirm('Convert '+s.sets+' workout set'+(s.sets===1?'':'s')+', '+s.logs+' PB log line'+(s.logs===1?'':'s')+' and the max for '+ex+'? You can undo it straight after.'))return;
+  zagUnitFixApply(gid,ex,dirEl.value);
+  const ms=zagGymMaps(gid).max;let max=0;Object.keys(ms).forEach(function(n){if(same(n,ex))max=Math.max(max,Number(ms[n])||0)});
+  modal('Converted ✓','<div class=note style="font-size:15px;line-height:1.5"><b style="color:#fff">'+esc(ex)+'</b> is converted'+(max>0?'. Max is now <b style="color:#fff">'+esc(weightText(max))+'</b>':'')+'. Your graphs, maxes and group PBs use the new numbers.</div>'
+   +'<button class=btn style="width:100%;margin-top:12px" onclick="zagUnitFixUndo();zagUnitFixOpen()">Undo</button><button class=pick style="margin-top:8px" onclick="closeModal();if(document.querySelector(\'.maxrow\'))maxes();else if(typeof progressPage===\'function\'&&document.querySelector(\'.zagPBCheckBtn\'))progressPage()">Done</button>');
+ };
+ // Button inside PB Logging Mistakes.
+ const base=zagPBReview;
+ zagPBReview=window.zagPBReview=function(opts){
+  const r=base.apply(this,arguments);
+  try{
+   if(opts&&opts.above!==undefined)return r;
+   const box=document.querySelector('#modalRoot .modalbox');if(!box||box.querySelector('.zagUFBox'))return r;
+   const d=document.createElement('div');d.className='zagUFBox';
+   d.innerHTML='<h3>⚖️ Logged in the wrong unit?</h3><div class=note style="font-size:13px;line-height:1.45">Typed a machine\'s pounds as kilograms (or the other way round)? Convert all of one exercise\'s history and PBs in one go.</div><button class=btn style="width:100%;margin-top:10px" onclick="zagUnitFixOpen()">Convert an exercise</button>';
+   const done=[...box.querySelectorAll('button.pick')].pop();
+   if(done)done.parentNode.insertBefore(d,done);else box.appendChild(d);
+  }catch(e){console.warn('unit fix button',e)}
+  return r;
+ };
+})();
+</script>
+
+<script id="zag-update-check">
+// 1.5: "New version available" pop-up. When the app opens (or comes back to the front, at most every
+// 12 hours) it asks the App Store which version is live. If it's newer than this one, a pop-up offers
+// Update now (opens Zag Science in the App Store) or Later (asks again the next day).
+(function(){
+ const APP_ID='6821406634',BUNDLE='com.zagscience.app';
+ const LOOKUP='https://itunes.apple.com/lookup?bundleId='+BUNDLE+'&country=gb&t=';
+ const FALLBACK='https://kadotz.github.io/Zag-Science/version.json?t=';
+ const STORE_APP='itms-apps://apps.apple.com/app/id'+APP_ID,STORE_WEB='https://apps.apple.com/app/id'+APP_ID;
+ const K_CHECK='zagUpdateCheckedAt',K_LATER='zagUpdateLater';
+ window.ZAG_APP_VERSION='1.5';   // fallback if the native version can't be read
+ window.zagVersionNewer=function(a,b){ // is a newer than b?
+  const pa=String(a||'').split('.').map(n=>parseInt(n,10)||0),pb=String(b||'').split('.').map(n=>parseInt(n,10)||0);
+  for(let i=0;i<Math.max(pa.length,pb.length);i++){const x=pa[i]||0,y=pb[i]||0;if(x!==y)return x>y}
+  return false;
+ };
+ async function currentVersion(){
+  try{const A=window.ZagNativePlugins&&window.ZagNativePlugins.App;if(A&&A.getInfo){const i=await A.getInfo();if(i&&i.version)return String(i.version)}}catch(_){}
+  return window.ZAG_APP_VERSION;
+ }
+ async function getJSON(url){
+  // Native request first (no browser cross-site limits), then a normal fetch.
+  try{
+   const H=(window.ZagNativePlugins&&window.ZagNativePlugins.CapacitorHttp)||(window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.CapacitorHttp);
+   if(H&&H.get){const r=await H.get({url,headers:{Accept:'application/json'}});if(r&&r.status>=200&&r.status<300){return typeof r.data==='string'?JSON.parse(r.data):r.data}}
+  }catch(_){}
+  const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r.json();
+ }
+ window.zagLatestVersion=async function(){
+  try{const j=await getJSON(LOOKUP+Date.now());const x=j&&j.results&&j.results[0];if(x&&x.version)return {version:String(x.version),notes:String(x.releaseNotes||''),url:x.trackViewUrl||STORE_WEB}}catch(e){console.warn('App Store version check',e)}
+  try{const j=await getJSON(FALLBACK+Date.now());if(j&&j.latest)return {version:String(j.latest),notes:String(j.notes||''),url:STORE_WEB}}catch(e){console.warn('Version file check',e)}
+  return null;
+ };
+ window.zagOpenAppStore=function(){
+  try{localStorage.removeItem(K_LATER)}catch(_){}
+  try{closeModal()}catch(_){}
+  try{location.href=STORE_APP}catch(_){}
+  setTimeout(function(){try{if(document.visibilityState==='visible')window.open(STORE_WEB,'_blank')}catch(_){}},1200);
+ };
+ window.zagUpdateLater=function(v){try{localStorage.setItem(K_LATER,JSON.stringify({v:String(v),at:Date.now()}))}catch(_){}try{closeModal()}catch(_){}};
+ window.zagShowUpdatePopup=function(latest,current,notes){
+  const n=String(notes||'').trim().split(/\n+/).slice(0,5).join('\n');
+  modal('Update available','<div class=note style="font-size:15px;line-height:1.5;color:#fff">A new version of Zag Science is ready: <b>'+esc(latest)+'</b>.<br><span style="color:#d9c4ec">You have '+esc(current)+'.</span></div>'
+   +(n?'<div class=pagecard style="margin-top:10px;font-size:13px;line-height:1.45;white-space:pre-line"><b>What\'s new</b>\n'+esc(n)+'</div>':'')
+   +'<button class=pick style="margin-top:12px" onclick="zagOpenAppStore()">Update now</button>'
+   +'<button class=btn style="width:100%;margin-top:8px" onclick="zagUpdateLater(\''+esc(latest)+'\')">Later</button>');
+  const box=document.querySelector('#modalRoot .modalbox');if(box)box.classList.add('zagUpdateBox');
+ };
+ let busy=false;
+ window.zagCheckForUpdate=async function(force){
+  if(busy)return null;
+  if(!force&&!(typeof zagIsNativeIOS==='function'&&zagIsNativeIOS()))return null;
+  try{if(!force){const last=Number(localStorage.getItem(K_CHECK)||0);if(Date.now()-last<12*3600e3)return null}}catch(_){}
+  busy=true;
+  try{
+   const [cur,lat]=await Promise.all([currentVersion(),zagLatestVersion()]);
+   if(!lat)return null;
+   try{localStorage.setItem(K_CHECK,String(Date.now()))}catch(_){}
+   if(!zagVersionNewer(lat.version,cur))return {latest:lat.version,current:cur,shown:false};
+   let later=null;try{later=JSON.parse(localStorage.getItem(K_LATER)||'null')}catch(_){}
+   if(!force&&later&&later.v===lat.version&&Date.now()-later.at<24*3600e3)return {latest:lat.version,current:cur,shown:false};
+   // Don't cover another pop-up: wait until nothing else is open.
+   const show=function(tries){const root=document.getElementById('modalRoot');if(root&&root.innerHTML.trim()&&tries<40){setTimeout(function(){show(tries+1)},3000);return}zagShowUpdatePopup(lat.version,cur,lat.notes)};
+   show(0);
+   return {latest:lat.version,current:cur,shown:true};
+  }catch(e){console.warn('Update check',e);return null}
+  finally{busy=false}
+ };
+ window.addEventListener('load',function(){
+  setTimeout(function(){zagCheckForUpdate()},4000);
+  try{const A=window.ZagNativePlugins&&window.ZagNativePlugins.App;if(A&&A.addListener)A.addListener('appStateChange',function(s){if(s&&s.isActive)setTimeout(function(){zagCheckForUpdate()},1500)})}catch(_){}
+ });
+})();
+</script>
