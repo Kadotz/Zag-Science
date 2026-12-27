@@ -1316,9 +1316,9 @@ function zagPreviousMouse(event,input){
  if(event.detail>=2){event.preventDefault();clearTimeout(input._zagSingleTimer);input._zagSingleTimer=null;input.blur();zagQuickPrevious(input);}
 }
 function workout(){setActiveNav("workout");if(zagDataReady)zagEnsureDaySlots(st);try{zagAutoFillDayWeights()}catch(e){console.warn("Auto weight fill failed",e)}let d=st.days[st.day],mains=zagEffectiveMains(),extras=zagEffectiveExtras(),s=`${zagGymBarHTML()}<div class=top><button class=btn onclick="move(-1)">‹ Back</button><div class=title><div class="zagGuideTitle"><h1>${esc(d[0])}</h1><button type="button" class="zagGuideLaunch" onclick="zagOpenWorkoutGuide()" aria-label="Workout guide"><img src="assets/images/workout-guide-info-icon.png" alt=""></button></div><p>${esc(st.splitName)} • Day ${st.day+1}/${st.days.length}</p></div><button class=btn onclick="move(1)">Next ›</button></div>`;
-mains.forEach((ex,e)=>{let wk=zagSlotWeek(st.day,e),occ=zagSlotOcc(mains,e),ts=sets(ex,wk),previousSets=zagPreviousSets(ex),w=st.stickWeek?"stick":wk;s+=`<section id="exercise-${e}" class="exercise collapsed"><div class="exerciseTitleRow"><div class=n>${e+1}</div><div class=name>${esc(ex)}</div><div class="titleMaxTop${zagMaxBorrowed(ex)?' zagMaxBorrowed':''}">MAX: ${weightText(zagMaxFor(ex)||0)}</div><div class="exerciseControls"><button class="exerciseExpand" type="button" onclick="event.stopPropagation();toggleExerciseCard(${e})">EXPAND</button><select class=week onclick="event.stopPropagation()" onchange="setExerciseWeek(${e},this.value)">${st.stickWeek?`<option value="stick" selected>Stick Week</option>`:[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n==w?'selected':''}>Week ${n}</option>`).join("")}</select>${zagWeightToolsHTML(ex,e)}<button class="btn editMain" onclick="event.stopPropagation();chooseExtraForMain(${e})">Edit</button></div></div><div class=exerciseBody><table><tr><th>Set</th><th>%</th><th>Target<br>Weight</th><th>Target<br>Reps</th><th>Actual<br>Weight</th><th>Actual<br>Reps</th><th>Quick</th></tr>`;
+mains.forEach((ex,e)=>{window.__zagUnitEx=ex;let wk=zagSlotWeek(st.day,e),occ=zagSlotOcc(mains,e),ts=sets(ex,wk),previousSets=zagPreviousSets(ex),w=st.stickWeek?"stick":wk;s+=`<section id="exercise-${e}" class="exercise collapsed"><div class="exerciseTitleRow"><div class=n>${e+1}</div><div class=name>${esc(ex)}</div><div class="titleMaxTop${zagMaxBorrowed(ex)?' zagMaxBorrowed':''}">MAX: ${weightText(zagMaxFor(ex)||0)}</div><div class="exerciseControls"><button class="exerciseExpand" type="button" onclick="event.stopPropagation();toggleExerciseCard(${e})">EXPAND</button><select class=week onclick="event.stopPropagation()" onchange="setExerciseWeek(${e},this.value)">${st.stickWeek?`<option value="stick" selected>Stick Week</option>`:[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n==w?'selected':''}>Week ${n}</option>`).join("")}</select>${zagWeightToolsHTML(ex,e)}<button class="btn editMain" onclick="event.stopPropagation();chooseExtraForMain(${e})">Edit</button></div></div><div class=exerciseBody><table><tr><th>Set</th><th>%</th><th>Target<br>Weight</th><th>Target<br>Reps</th><th>Actual<br>Weight</th><th>Actual<br>Reps</th><th>Quick</th></tr>`;
 ts.forEach((t,i)=>{let key=k(ex,i,occ),v=st.draft[key]||{},prev=previousSets[i]||{},prevKg=Number.isFinite(Number(prev.kg))&&prev.kg!==undefined?String(kgToDisplay(prev.kg)):"",prevReps=Number.isFinite(Number(prev.reps))&&prev.reps!==undefined?String(prev.reps):"",wPh=zagStackPlaceholder(ex,t,prevKg),stick=st.stickWeek,workStart=stick?4:5,setLabel=t.backoff?"B"+(i-8):(i<workStart?"W"+(i+1):i-workStart+1),pct=t.backoff?"":(Math.round(t.p*1000)/10+"%");s+=`<tr><td>${setLabel}</td><td>${pct}</td><td>${t.backoff?"":kgToDisplay(t.kg)}</td><td>${t.backoff?"":t.r}</td><td><input class="cell zagPreviousInput" onpointerdown="if(event.pointerType==='touch'&&this.value===''&&this.dataset.zagPrevious)event.preventDefault()" type=number inputmode=decimal aria-label="Actual weight; double tap to use previous session weight" placeholder="${wPh}" data-zag-previous="${wPh}" ondblclick="zagPreviousMouse(event,this)" ontouchstart="zagPreviousStart(event,this)" ontouchend="zagPreviousTouch(event,this)" value="${v.kg===undefined||v.kg===""?"":kgToDisplay(v.kg)}" oninput="zagUpdateSetButton(this)" onchange="field('${esc(q(key))}','kg',this.value)"></td><td><input class="cell zagPreviousInput" onpointerdown="if(event.pointerType==='touch'&&this.value===''&&this.dataset.zagPrevious)event.preventDefault()" type=number inputmode=decimal min="0.5" step="0.5" aria-label="Actual reps; double tap to use previous session reps" placeholder="${prevReps}" data-zag-previous="${prevReps}" ondblclick="zagPreviousMouse(event,this)" ontouchstart="zagPreviousStart(event,this)" ontouchend="zagPreviousTouch(event,this)" value="${v.r??""}" oninput="zagUpdateSetButton(this)" onchange="field('${esc(q(key))}','r',this.value)"></td><td><button class="fist ${v.done||(v.kg!==undefined&&v.kg!==''&&v.r!==undefined&&v.r!=='')?'done':''}" onclick="one(${e},${i},this)">&nbsp;</button></td></tr>`});s+=`</table><div class=exerciseBottomActions><button class=exComplete onclick="completeExercise(${e})"><img class=flameimg src="assets/images/asset-017-67cca83dc4cc.png"><span>NEXT EXERCISE</span></button><button class=allSetsBtn onclick="fillAllSets(${e})" aria-label="Fill all sets"><span>ALL</span><span class=allSetsFist></span></button></div></div></section>`});
-s+=`<button class=finish onclick=finish()>✓ FINISH WORKOUT</button><button class=zagBeBack onclick="zagFinishBeBack()">I'll Be Back</button><div class=zagBeBackNote>Saves this workout and any PBs, but keeps the same weeks for next time.</div><section id=workoutExtras class="extras collapsed"><div class=extrasTitleRow onclick=toggleExtrasCard()><h2>Extras / Replacements</h2><span class=exerciseChevron>⌄</span></div><div class=extrasBody>${extras.map(x=>`<div class=extra><span>${esc(x)}</span><input class=cell type=number value="${zagMaxFor(x)?kgToDisplay(zagMaxFor(x)):""}" placeholder="Max (${weightUnit()})" onchange="zagSetMax('${esc(q(x))}',this.value)"><button class=btn onclick="openSwap('${esc(q(x))}')">Swap</button></div>`).join("")}<button class=btn style="margin-top:6px" onclick=addEx()>+ Add Exercise</button></div></section>`;document.getElementById("screen").innerHTML=s;zagRestoreWorkoutPanels()}
+window.__zagUnitEx=null;s+=`<button class=finish onclick=finish()>✓ FINISH WORKOUT</button><button class=zagBeBack onclick="zagFinishBeBack()">I'll Be Back</button><div class=zagBeBackNote>Saves this workout and any PBs, but keeps the same weeks for next time.</div><section id=workoutExtras class="extras collapsed"><div class=extrasTitleRow onclick=toggleExtrasCard()><h2>Extras / Replacements</h2><span class=exerciseChevron>⌄</span></div><div class=extrasBody>${extras.map(x=>`<div class=extra><span>${esc(x)}</span><input class=cell type=number value="${zagMaxFor(x)?kgToDisplay(zagMaxFor(x)):""}" placeholder="Max (${weightUnit()})" onchange="zagSetMax('${esc(q(x))}',this.value)"><button class=btn onclick="openSwap('${esc(q(x))}')">Swap</button></div>`).join("")}<button class=btn style="margin-top:6px" onclick=addEx()>+ Add Exercise</button></div></section>`;document.getElementById("screen").innerHTML=s;zagRestoreWorkoutPanels()}
 
 function expandWeekLabels(sel){if(!sel||st.stickWeek)return;Array.from(sel.options).forEach(o=>{if(/^\d+$/.test(o.value))o.textContent='Week '+o.value})}
 function compactWeekLabels(sel){if(!sel||st.stickWeek)return;Array.from(sel.options).forEach(o=>{if(/^\d+$/.test(o.value))o.textContent='W'+o.value})}
@@ -8400,6 +8400,13 @@ html body #zagWGSkip{position:absolute;right:1%;top:7.4%;width:19%;height:4.8%;b
 .zagUFOpt input{margin-top:3px;flex:none}
 .zagUFPrev{margin-top:10px;font-size:13px;line-height:1.5;color:#e9dcf5}
 .zagUFPrev b{color:#fff}
+.zagUFList{margin-top:8px;max-height:min(34dvh,280px);overflow-y:auto;-webkit-overflow-scrolling:touch;border:1px solid #5a2a73;border-radius:10px;background:#0d0716;padding:4px}
+.zagUFItem{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;border:0;border-radius:8px;color:#fff;font-size:15px;line-height:1.3;padding:10px 8px;cursor:pointer}
+.zagUFItem+.zagUFItem{border-top:1px solid #241330}
+.zagUFItem.on{background:#2a0f3d}
+.zagUFTick{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid #b45cf0;display:grid;place-items:center;font-size:14px;font-weight:900;color:#fff}
+.zagUFItem.on .zagUFTick{background:#b02bea;border-color:#e59bff}
+.modalbox.zagUFModal{max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch}
 </style>
 <script id="zag-unit-fix">
 // 1.5: PB Logging Mistakes → "Logged in the wrong unit?". Pick a gym + exercise and convert every saved
@@ -8429,7 +8436,7 @@ html body #zagWGSkip{position:absolute;right:1%;top:7.4%;width:19%;height:4.8%;b
  window.zagUnitFixFactor=function(dir){return dir==='lb2kg'?1/LB:LB};
  // dir 'lb2kg': the numbers were really pounds (saved as if kg) → divide by 2.2046.
  // dir 'kg2lb': the numbers were really kilograms (saved as if lb) → multiply by 2.2046.
- window.zagUnitFixApply=function(gid,ex,dir){
+ function applyOne(gid,ex,dir){
   const f=zagUnitFixFactor(dir),maps=zagGymMaps(gid),main=zagGymIsMain(gid);
   const undo={gid,ex,dir,at:Date.now(),hist:[],pr:{},max:{},manual:null,draft:{},stack:null};
   (Array.isArray(st.history)?st.history:[]).forEach(function(h,hi){
@@ -8460,15 +8467,20 @@ html body #zagWGSkip{position:absolute;right:1%;top:7.4%;width:19%;height:4.8%;b
    undo.stack={name:n,data:JSON.parse(JSON.stringify(s))};
    s.unit=want;s.kg=s.values.map(function(x){return r3(want==='lb'?Number(x)/LB:Number(x))});
   });
-  st.unitFixUndo=undo;
   if(main){try{zagPBDirty=zagPBDirty||new Set();zagPBDirty.add(ex)}catch(_){}}
-  save();
-  if(main&&typeof zagPushOnePB==='function')zagPushOnePB(ex);
-  else if(typeof zagQueuePublishPBs==='function')zagQueuePublishPBs();
   return undo;
+ }
+ // One exercise (string) or several (array). One Undo covers the whole batch.
+ window.zagUnitFixApply=function(gid,exs,dir){
+  const list=(Array.isArray(exs)?exs:[exs]).filter(Boolean),main=zagGymIsMain(gid);
+  const undos=list.map(function(ex){return applyOne(gid,ex,dir)});
+  st.unitFixUndo={list:undos};
+  save();
+  if(main&&typeof zagPushOnePB==='function')list.forEach(function(ex){zagPushOnePB(ex)});
+  else if(typeof zagQueuePublishPBs==='function')zagQueuePublishPBs();
+  return st.unitFixUndo;
  };
- window.zagUnitFixUndo=function(){
-  const u=st.unitFixUndo;if(!u)return false;
+ function undoOne(u){
   const maps=zagGymMaps(u.gid),main=zagGymIsMain(u.gid);
   u.hist.forEach(function(x){const h=st.history&&st.history[x[0]];const v=h&&h.sets&&h.sets[x[1]];if(v)v.kg=x[2]});
   Object.keys(u.pr).forEach(function(n){maps.prHistory[n]=u.pr[n]});
@@ -8476,50 +8488,75 @@ html body #zagWGSkip{position:absolute;right:1%;top:7.4%;width:19%;height:4.8%;b
   if(main&&u.manual){const manual=zagManualPBOverrides();Object.keys(u.manual).forEach(function(n){manual[n]=u.manual[n]});localStorage.setItem(zagManualPBKey,JSON.stringify(manual))}
   Object.keys(u.draft).forEach(function(k){if(st.draft&&st.draft[k])st.draft[k].kg=u.draft[k]});
   if(u.stack&&maps.stacks)maps.stacks[u.stack.name]=u.stack.data;
-  delete st.unitFixUndo;
   if(main){try{zagPBDirty=zagPBDirty||new Set();zagPBDirty.add(u.ex)}catch(_){}}
-  save();
-  if(main&&typeof zagPushOnePB==='function')zagPushOnePB(u.ex);else if(typeof zagQueuePublishPBs==='function')zagQueuePublishPBs();
+  return main;
+ }
+ window.zagUnitFixUndo=function(){
+  const U=st.unitFixUndo;if(!U)return false;
+  const list=U.list||[U];let main=false;
+  list.slice().reverse().forEach(function(u){main=undoOne(u)||main});
+  delete st.unitFixUndo;save();
+  if(main&&typeof zagPushOnePB==='function')list.forEach(function(u){zagPushOnePB(u.ex)});else if(typeof zagQueuePublishPBs==='function')zagQueuePublishPBs();
   return true;
  };
  function fmt(v,unit){return (Math.round(Number(v)*10)/10)+' '+unit}
+ let SEL=new Set();
+ function selected(){return [...SEL]}
  function preview(){
-  const gid=document.getElementById('zagUFGym').value,ex=document.getElementById('zagUFEx').value,dirEl=document.querySelector('input[name=zagUFDir]:checked');
-  const box=document.getElementById('zagUFPrev'),btn=document.getElementById('zagUFGo');
-  if(!ex||!dirEl){box.innerHTML='';btn.disabled=true;return}
-  const dir=dirEl.value,s=survey(gid,ex),f=zagUnitFixFactor(dir),u=weightUnit();
-  const shown=function(kg){return kgToDisplay(kg)};
-  box.innerHTML='<b>'+esc(ex)+'</b>: '+s.sets+' workout set'+(s.sets===1?'':'s')+', '+s.logs+' PB log line'+(s.logs===1?'':'s')+(s.max>0?'<br>Max '+esc(fmt(shown(s.max),u))+' → <b>'+esc(fmt(shown(s.max*f),u))+'</b>':'')+(s.hiSet>0?'<br>Heaviest set '+esc(fmt(shown(s.hiSet),u))+' → <b>'+esc(fmt(shown(s.hiSet*f),u))+'</b>':'');
-  btn.disabled=!(s.sets||s.logs||s.max);
+  const gid=document.getElementById('zagUFGym').value,dirEl=document.querySelector('input[name=zagUFDir]:checked');
+  const box=document.getElementById('zagUFPrev'),btn=document.getElementById('zagUFGo'),cnt=document.getElementById('zagUFCount');
+  const exs=selected();
+  if(cnt)cnt.textContent=exs.length?exs.length+' selected':'None selected';
+  if(!exs.length||!dirEl){box.innerHTML=exs.length?'<span class=note>Choose what happened above.</span>':'';btn.disabled=true;btn.textContent='Convert';return}
+  const dir=dirEl.value,f=zagUnitFixFactor(dir),u=weightUnit();let sets=0,logs=0,any=false;const rows=[];
+  exs.forEach(function(ex){const s=survey(gid,ex);sets+=s.sets;logs+=s.logs;if(s.sets||s.logs||s.max)any=true;
+   rows.push('<div><b>'+esc(ex)+'</b>'+(s.max>0?': max '+esc(fmt(kgToDisplay(s.max),u))+' → <b>'+esc(fmt(kgToDisplay(s.max*f),u))+'</b>':'')+'</div>')});
+  const shown=rows.slice(0,6).join('')+(rows.length>6?'<div class=note>+ '+(rows.length-6)+' more</div>':'');
+  box.innerHTML='<div style="margin-bottom:4px">'+sets+' workout set'+(sets===1?'':'s')+', '+logs+' PB log line'+(logs===1?'':'s')+'</div>'+shown;
+  btn.disabled=!any;btn.textContent=exs.length>1?'Convert '+exs.length+' exercises':'Convert';
  }
+ function renderList(){
+  const gid=document.getElementById('zagUFGym').value,q=(document.getElementById('zagUFSearch').value||'').trim().toLowerCase();
+  const all=exercisesFor(gid),list=q?all.filter(function(ex){return q.split(/\s+/).every(function(w){return ex.toLowerCase().indexOf(w)>=0})}):all;
+  const el=document.getElementById('zagUFList');
+  el.innerHTML=!all.length?'<div class=note style="padding:10px">No saved weights at this gym yet.</div>':!list.length?'<div class=note style="padding:10px">No exercise matches that search.</div>':
+   list.map(function(ex){const on=SEL.has(ex);return '<button type=button class="zagUFItem'+(on?' on':'')+'" data-ex="'+esc(ex)+'" onclick="zagUnitFixToggle(this)"><span class=zagUFTick>'+(on?'✓':'')+'</span><span>'+esc(ex)+'</span></button>'}).join('');
+  preview();
+ }
+ window.zagUnitFixToggle=function(b){const ex=b.getAttribute('data-ex');if(SEL.has(ex))SEL.delete(ex);else SEL.add(ex);b.classList.toggle('on',SEL.has(ex));b.querySelector('.zagUFTick').textContent=SEL.has(ex)?'✓':'';preview()};
+ window.zagUnitFixSelectShown=function(){document.querySelectorAll('#zagUFList .zagUFItem').forEach(function(b){SEL.add(b.getAttribute('data-ex'))});renderList()};
+ window.zagUnitFixClear=function(){SEL.clear();renderList()};
+ window.zagUnitFixSearch=function(){renderList()};
  window.zagUnitFixOpen=function(){
-  const gyms=gymsList(),gid=zagActiveGymId(),u=weightUnit();
+  const gyms=gymsList(),gid=zagActiveGymId(),u=weightUnit();SEL=new Set();
   const gymSel=gyms.length>1?'<label class=zagUFRow>Gym<select id=zagUFGym class=cell onchange="zagUnitFixFill()">'+gyms.map(function(g){return '<option value="'+esc(g.id)+'"'+(g.id===gid?' selected':'')+'>'+esc(g.name)+'</option>'}).join('')+'</select></label>':'<input type=hidden id=zagUFGym value="'+esc(gid)+'">';
   const a=u==='kg'?['lb2kg','The machine was in <b>pounds</b>, but I logged the numbers as kg'] : ['kg2lb','The machine was in <b>kilograms</b>, but I logged the numbers as lb'];
   const b=u==='kg'?['kg2lb','The machine was in <b>kilograms</b>, but I logged the numbers as lb (my unit was set to pounds)'] : ['lb2kg','The machine was in <b>pounds</b>, but I logged the numbers as kg (my unit was set to kilograms)'];
-  modal('Logged in the wrong unit?','<div class=note style="margin:4px 0 6px;line-height:1.5">If you\'ve been typing a machine\'s numbers in the wrong unit, pick the exercise and Zag Science converts all of it: workout history, PB log, max and the machine\'s weight stack.</div>'
-   +gymSel+'<label class=zagUFRow>Exercise<select id=zagUFEx class=cell onchange="zagUnitFixPreview()"></select></label>'
+  modal('Logged in the wrong unit?','<div class=note style="margin:4px 0 6px;line-height:1.5">Pick the exercises you logged in the wrong unit and Zag Science converts all of it: workout history, PB log, max and the machine\'s weight stack.</div>'
+   +gymSel+'<div class=zagUFRow>Exercises <span id=zagUFCount class=note style="float:right">None selected</span></div>'
+   +'<input id=zagUFSearch class=cell type=search placeholder="Search exercises" autocomplete=off oninput="zagUnitFixSearch()" style="width:100%;font-size:16px;margin-top:6px;box-sizing:border-box;text-align:left;padding:10px 12px">'
+   +'<div id=zagUFList class=zagUFList></div>'
+   +'<div style="display:flex;gap:8px;margin-top:6px"><button type=button class=btn style="flex:1;padding:8px" onclick="zagUnitFixSelectShown()">Select all shown</button><button type=button class=btn style="flex:1;padding:8px" onclick="zagUnitFixClear()">Clear</button></div>'
    +'<label class=zagUFOpt><input type=radio name=zagUFDir value="'+a[0]+'" onchange="zagUnitFixPreview()"><span>'+a[1]+'</span></label>'
    +'<label class=zagUFOpt><input type=radio name=zagUFDir value="'+b[0]+'" onchange="zagUnitFixPreview()"><span>'+b[1]+'</span></label>'
    +'<div id=zagUFPrev class=zagUFPrev></div>'
    +'<button id=zagUFGo class=pick style="margin-top:12px" disabled onclick="zagUnitFixGo()">Convert</button>'
-   +'<button class=btn style="width:100%;margin-top:8px" onclick="zagPBReview()">Back</button>');
-  zagUnitFixFill();
+   +'<button class=btn style="width:100%;margin-top:8px;margin-bottom:6px" onclick="zagPBReview()">Back</button>');
+  const mb=document.querySelector('#modalRoot .modalbox');if(mb)mb.classList.add('zagUFModal');
+  renderList();
  };
- window.zagUnitFixFill=function(){
-  const gid=document.getElementById('zagUFGym').value,list=exercisesFor(gid),sel=document.getElementById('zagUFEx');
-  sel.innerHTML=list.length?'<option value="">Choose an exercise…</option>'+list.map(function(ex){return '<option value="'+esc(ex)+'">'+esc(ex)+'</option>'}).join(''):'<option value="">No saved weights at this gym yet</option>';
-  preview();
- };
+ window.zagUnitFixFill=function(){SEL=new Set();const s=document.getElementById('zagUFSearch');if(s)s.value='';renderList()};
  window.zagUnitFixPreview=preview;
  window.zagUnitFixGo=function(){
-  const gid=document.getElementById('zagUFGym').value,ex=document.getElementById('zagUFEx').value,dirEl=document.querySelector('input[name=zagUFDir]:checked');
-  if(!ex||!dirEl)return;
-  const s=survey(gid,ex);
-  if(!confirm('Convert '+s.sets+' workout set'+(s.sets===1?'':'s')+', '+s.logs+' PB log line'+(s.logs===1?'':'s')+' and the max for '+ex+'? You can undo it straight after.'))return;
-  zagUnitFixApply(gid,ex,dirEl.value);
-  const ms=zagGymMaps(gid).max;let max=0;Object.keys(ms).forEach(function(n){if(same(n,ex))max=Math.max(max,Number(ms[n])||0)});
-  modal('Converted ✓','<div class=note style="font-size:15px;line-height:1.5"><b style="color:#fff">'+esc(ex)+'</b> is converted'+(max>0?'. Max is now <b style="color:#fff">'+esc(weightText(max))+'</b>':'')+'. Your graphs, maxes and group PBs use the new numbers.</div>'
+  const gid=document.getElementById('zagUFGym').value,dirEl=document.querySelector('input[name=zagUFDir]:checked'),exs=selected();
+  if(!exs.length||!dirEl)return;
+  let sets=0,logs=0;exs.forEach(function(ex){const s=survey(gid,ex);sets+=s.sets;logs+=s.logs});
+  const what=exs.length===1?exs[0]:exs.length+' exercises';
+  if(!confirm('Convert '+sets+' workout set'+(sets===1?'':'s')+', '+logs+' PB log line'+(logs===1?'':'s')+' and the max'+(exs.length>1?'es':'')+' for '+what+'? You can undo it straight after.'))return;
+  zagUnitFixApply(gid,exs,dirEl.value);
+  const ms=zagGymMaps(gid).max;
+  const lines=exs.slice(0,6).map(function(ex){let max=0;Object.keys(ms).forEach(function(n){if(same(n,ex))max=Math.max(max,Number(ms[n])||0)});return '<div><b style="color:#fff">'+esc(ex)+'</b>'+(max>0?' · max now <b style="color:#fff">'+esc(weightText(max))+'</b>':'')+'</div>'}).join('')+(exs.length>6?'<div>+ '+(exs.length-6)+' more</div>':'');
+  modal('Converted ✓','<div class=note style="font-size:15px;line-height:1.5">'+(exs.length===1?'<b style="color:#fff">'+esc(exs[0])+'</b> is converted'+(function(){let max=0;Object.keys(ms).forEach(function(n){if(same(n,exs[0]))max=Math.max(max,Number(ms[n])||0)});return max>0?'. Max is now <b style="color:#fff">'+esc(weightText(max))+'</b>':''})()+'.':lines)+'<div style="margin-top:8px">Your graphs, maxes and group PBs use the new numbers.</div></div>'
    +'<button class=btn style="width:100%;margin-top:12px" onclick="zagUnitFixUndo();zagUnitFixOpen()">Undo</button><button class=pick style="margin-top:8px" onclick="closeModal();if(document.querySelector(\'.maxrow\'))maxes();else if(typeof progressPage===\'function\'&&document.querySelector(\'.zagPBCheckBtn\'))progressPage()">Done</button>');
  };
  // Button inside PB Logging Mistakes.
@@ -8611,5 +8648,48 @@ html body #zagWGSkip{position:absolute;right:1%;top:7.4%;width:19%;height:4.8%;b
   setTimeout(function(){zagCheckForUpdate()},4000);
   try{const A=window.ZagNativePlugins&&window.ZagNativePlugins.App;if(A&&A.addListener)A.addListener('appStateChange',function(s){if(s&&s.isActive)setTimeout(function(){zagCheckForUpdate()},1500)})}catch(_){}
  });
+})();
+</script>
+
+<style id="zag-ex-unit-style">
+html body .exercise .zagWeightTools .zagUnitBtn{flex:none!important;min-width:0!important;width:auto!important;height:auto!important;align-self:stretch!important;padding:0 9px!important;margin:0!important;border-radius:10px!important;border:1px solid #8a3bb0!important;background:#14091f!important;color:#f2dcff!important;font:800 13px/1 Inter,system-ui,sans-serif!important;letter-spacing:.3px;cursor:pointer;box-shadow:none!important;transform:none!important}
+html body .exercise .zagWeightTools .zagUnitBtn.alt{border-color:#e46bff!important;background:linear-gradient(135deg,#5b1a80,#2a0d3d)!important;color:#fff!important;box-shadow:0 0 10px #c43cf066!important}
+</style>
+<script id="zag-ex-unit">
+// 1.5: kg / lb button on each exercise. Shows that one exercise (at this gym) in the other unit, so the
+// numbers match the machine's stack. Everything is still saved in kg; only what's shown and typed changes.
+(function(){
+ const baseUnit=weightUnit;
+ function store(gid){if(!st.exUnits||typeof st.exUnits!=='object')st.exUnits={};return st.exUnits[gid]||(st.exUnits[gid]={})}
+ window.zagExUnitFor=function(ex,gid){if(!ex)return null;const u=store(gid||zagActiveGymId())[ex];return u==='lb'||u==='kg'?u:null};
+ weightUnit=window.weightUnit=function(){const ex=window.__zagUnitEx;if(ex){const u=zagExUnitFor(ex);if(u)return u}return baseUnit()};
+ window.zagWithExUnit=function(ex,fn){const was=window.__zagUnitEx;window.__zagUnitEx=ex;try{return fn()}finally{window.__zagUnitEx=was}};
+ function exFromKey(key){const m=/^([^|]*)\|([\s\S]*)\|(\d+)(\|#\d+)?$/.exec(String(key||''));return m?m[2]:null}
+ const baseField=field;
+ field=window.field=function(key,f,v){const ex=exFromKey(key);return ex?zagWithExUnit(ex,()=>baseField(key,f,v)):baseField(key,f,v)};
+ const wrap=function(name,exArg){const fn=window[name];if(typeof fn!=='function')return;const w=function(){const ex=arguments[exArg];return typeof ex==='string'?zagWithExUnit(ex,()=>fn.apply(this,arguments)):fn.apply(this,arguments)};window[name]=w;return w};
+ zagPrepareSetFill=wrap('zagPrepareSetFill',0)||zagPrepareSetFill;
+ zagStackFillKg=wrap('zagStackFillKg',0)||zagStackFillKg;
+ zagStackPlaceholder=wrap('zagStackPlaceholder',0)||zagStackPlaceholder;
+ const baseRound=zagToggleRoundStep;
+ zagToggleRoundStep=window.zagToggleRoundStep=function(e,step){const ex=zagEffectiveMains()[e];return ex===undefined?baseRound(e,step):zagWithExUnit(ex,()=>baseRound(e,step))};
+ const baseTools=zagWeightToolsHTML;
+ zagWeightToolsHTML=window.zagWeightToolsHTML=function(ex,e){
+  return zagWithExUnit(ex,function(){
+   const u=weightUnit(),alt=!!zagExUnitFor(ex)&&u!==baseUnit();
+   const btn='<button type="button" class="zagUnitBtn'+(alt?' alt':'')+'" onclick="event.stopPropagation();zagToggleExUnit('+e+')" aria-label="Show this exercise in '+(u==='kg'?'pounds':'kilograms')+'">'+u+'</button>';
+   return baseTools(ex,e).replace(/<\/span>$/,btn+'</span>');
+  });
+ };
+ window.zagToggleExUnit=function(e){
+  const ex=zagEffectiveMains()[e];if(ex===undefined)return;
+  const s=store(zagActiveGymId()),cur=zagWithExUnit(ex,weightUnit),next=cur==='kg'?'lb':'kg';
+  if(next===baseUnit())delete s[ex];else s[ex]=next;
+  save();
+  const open=!document.getElementById('exercise-'+e)?.classList.contains('collapsed'),y=window.scrollY;
+  workout();
+  if(open){const card=document.getElementById('exercise-'+e);if(card){card.classList.remove('collapsed');const b=card.querySelector('.exerciseExpand');if(b)b.textContent='COLLAPSE'}}
+  window.scrollTo(0,y);
+ };
 })();
 </script>

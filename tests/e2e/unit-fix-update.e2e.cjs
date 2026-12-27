@@ -34,9 +34,14 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   await S(() => { progressPage(); zagPBReview(); });
   ok(await S(() => !!document.querySelector('#modalRoot .zagUFBox') && /Logged in the wrong unit/.test(document.getElementById('modalRoot').textContent)), 'PB Logging Mistakes shows "Logged in the wrong unit?"');
   await S(() => zagUnitFixOpen());
-  const opts = await S(() => [...document.querySelectorAll('#zagUFEx option')].map(o => o.value).filter(Boolean));
+  const opts = await S(() => [...document.querySelectorAll('#zagUFList .zagUFItem')].map(o => o.getAttribute('data-ex')));
   ok(opts.includes('Pin Machine Chest Press') && opts.includes('Barbell Row'), 'exercise list has the exercises with saved weights', opts);
-  await page.selectOption('#zagUFEx', 'Pin Machine Chest Press');
+  await page.fill('#zagUFSearch', 'chest pin');
+  const found = await S(() => [...document.querySelectorAll('#zagUFList .zagUFItem')].map(o => o.getAttribute('data-ex')));
+  ok(found.length === 1 && found[0] === 'Pin Machine Chest Press', 'search box filters the list (any word order)', found);
+  await page.click('#zagUFList .zagUFItem');
+  await page.fill('#zagUFSearch', '');
+  ok(await S(() => document.querySelector('#zagUFList .zagUFItem[data-ex="Pin Machine Chest Press"]').classList.contains('on') && /1 selected/.test(document.getElementById('zagUFCount').textContent)), 'tapped exercise stays ticked after clearing the search');
   await page.check('input[name=zagUFDir][value=lb2kg]');
   const prev = await S(() => document.getElementById('zagUFPrev').textContent);
   ok(/2 workout sets/.test(prev) && /2 PB log lines/.test(prev) && /110 kg → 49\.9 kg/.test(prev), 'preview shows what will change', prev);
@@ -52,6 +57,17 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   await page.click('text=Undo'); await page.waitForTimeout(100);
   const u = await S(() => ({ sets: st.history.flatMap(h => h.sets).map(s => s.kg).join(), max: st.max['Pin Machine Chest Press'], manual: JSON.parse(localStorage.getItem(zagManualPBKey))['Pin Machine Chest Press'].kg, stack: st.stacks['Pin Machine Chest Press'].unit, pr: st.prHistory['Pin Machine Chest Press'].map(p => p.to).join() }));
   ok(u.sets === '100,60,110' && u.max === 110 && u.manual === 110 && u.stack === 'kg' && u.pr === '100,110', 'Undo puts everything back', u);
+  // Several at once (one Undo for all)
+  await S(() => zagUnitFixOpen());
+  await page.click('#zagUFList .zagUFItem[data-ex="Pin Machine Chest Press"]'); await page.click('#zagUFList .zagUFItem[data-ex="Barbell Row"]');
+  await page.check('input[name=zagUFDir][value=lb2kg]');
+  ok(await S(() => /2 selected/.test(document.getElementById('zagUFCount').textContent) && /Convert 2 exercises/.test(document.getElementById('zagUFGo').textContent)), 'pick several exercises: button says Convert 2 exercises');
+  await page.click('#zagUFGo'); await page.waitForTimeout(150);
+  const mm = await S(() => ({ a: st.max['Pin Machine Chest Press'], b: st.max['Barbell Row'], txt: document.getElementById('modalRoot').textContent }));
+  ok(Math.abs(mm.a - 49.895) < 0.001 && Math.abs(mm.b - 27.216) < 0.001 && /Barbell Row/.test(mm.txt), 'both exercises converted', mm);
+  await page.click('text=Undo'); await page.waitForTimeout(100);
+  ok(await S(() => st.max['Pin Machine Chest Press'] === 110 && st.max['Barbell Row'] === 60 && st.history[0].sets[1].kg === 60), 'one Undo puts both back');
+  await S(() => closeModal());
   // Other direction
   const b = await S(() => { zagUnitFixApply(zagMainGymId(), 'Barbell Row', 'kg2lb'); return { kg: st.history[0].sets[1].kg, max: st.max['Barbell Row'] }; });
   ok(Math.abs(b.kg - 132.277) < 0.001 && Math.abs(b.max - 132.277) < 0.001, 'kilograms logged as pounds: multiplied by 2.2046', b);

@@ -1,0 +1,50 @@
+// Browser check (1.5): kg / lb button on each exercise of the workout page.
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const root = path.join(__dirname, '../..');
+const types = { '.svg': 'image/svg+xml', '.html': 'text/html', '.webp': 'image/webp', '.png': 'image/png' };
+const server = http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(root, p); if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); });
+let pass = 0, fail = 0;
+const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL: ' + label + (d !== undefined ? '  -> ' + JSON.stringify(d) : '')); } };
+(async () => {
+  await new Promise(r => server.listen(8786, '127.0.0.1', r));
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, serviceWorkers: 'block', hasTouch: true });
+  await ctx.route('**/*', r => r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort());
+  await ctx.addInitScript(() => { try { localStorage.setItem('zagAccountGuideV2724', 'shown'); localStorage.setItem('zagGlowSeenV1', JSON.stringify({ howto: 1, pro: 1, gym: 1, guide: 1 })); } catch (_) {} });
+  const page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await page.goto('http://127.0.0.1:8786/', { waitUntil: 'load' }); await page.waitForTimeout(500);
+  const S = (f, a) => page.evaluate(f, a);
+  await S(() => { st.day = 0; const ex = zagEffectiveMains()[0]; st.max[ex] = 100; save(); workout(); });
+  const ex0 = await S(() => zagEffectiveMains()[0]); const ex1 = await S(() => zagEffectiveMains()[1]);
+  const b0 = await S(() => { const b = document.querySelector('#exercise-0 .zagUnitBtn'); return b && b.textContent; });
+  ok(b0 === 'kg', 'each exercise has a unit button showing kg', b0);
+  ok(await S(() => document.querySelectorAll('.exercise .zagUnitBtn').length === zagEffectiveMains().length), 'one button per exercise');
+  await S(() => toggleExerciseCard(0));
+  await page.click('#exercise-0 .zagUnitBtn'); await page.waitForTimeout(100);
+  const a = await S(() => ({ btn: document.querySelector('#exercise-0 .zagUnitBtn').textContent, alt: document.querySelector('#exercise-0 .zagUnitBtn').classList.contains('alt'), max: document.querySelector('#exercise-0 .titleMaxTop').textContent, open: !document.getElementById('exercise-0').classList.contains('collapsed'), other: document.querySelector('#exercise-1 .titleMaxTop').textContent, otherBtn: document.querySelector('#exercise-1 .zagUnitBtn').textContent, rounds: [...document.querySelectorAll('#exercise-0 .zagStepBtn')].map(b => b.textContent).join(), global: st.units }));
+  ok(a.btn === 'lb' && a.alt && /220\.5 lb/.test(a.max) && a.open, 'tapping it shows that exercise in lb (max 100 kg → 220.5 lb), card stays open', a);
+  ok(/kg/.test(a.other) && a.otherBtn === 'kg' && a.global === 'kg', 'other exercises and the app setting stay in kg', a);
+  ok(a.rounds === '2.5,5,10', 'rounding buttons switch to lb steps', a.rounds);
+  const tw = await S(() => document.querySelector('#exercise-0 tr:nth-child(2) td:nth-child(3)').textContent);
+  ok(Math.abs(Number(tw) - 44.1) < 0.2, 'target weights shown in lb (20% of 220.5 = 44.1)', tw);
+  // type 100 (lb) in the first Actual Weight box
+  const inp = '#exercise-0 tr:nth-child(2) td:nth-child(5) input';
+  await page.fill(inp, '100'); await page.dispatchEvent(inp, 'change');
+  const kg = await S(ex => { const k = Object.keys(st.draft).find(k => k.includes('|' + ex + '|')); return Number(st.draft[k].kg); }, ex0);
+  ok(Math.abs(kg - 45.359) < 0.01, 'typed 100 lb is saved as 45.36 kg', kg);
+  await S(() => workout());
+  ok(await S(() => document.querySelector('#exercise-0 tr:nth-child(2) td:nth-child(5) input').value) === '100', 'shows 100 again after the page redraws');
+  ok(await S(ex => zagExUnitFor(ex) === 'lb', ex0), 'remembered for this exercise at this gym');
+  await S(() => { settings(); workout(); });
+  ok(await S(() => document.querySelector('#exercise-0 .zagUnitBtn').textContent) === 'lb', 'still lb after leaving and coming back');
+  await page.click('#exercise-0 .zagUnitBtn'); await page.waitForTimeout(80);
+  ok(await S(ex => document.querySelector('#exercise-0 .zagUnitBtn').textContent === 'kg' && zagExUnitFor(ex) === null && /100 kg/.test(document.querySelector('#exercise-0 .titleMaxTop').textContent), ex0), 'tap again: back to kg');
+  // with the app set to lb, the button gives kg for one exercise
+  await S(() => { st.units = 'lb'; save(); workout(); });
+  await page.click('#exercise-1 .zagUnitBtn'); await page.waitForTimeout(80);
+  ok(await S(() => document.querySelector('#exercise-1 .zagUnitBtn').textContent === 'kg' && document.querySelector('#exercise-0 .zagUnitBtn').textContent === 'lb'), 'app in lb: one exercise can be shown in kg');
+  ok(errors.length === 0, 'no script errors', errors);
+  await browser.close(); server.close();
+  console.log(`\n${pass} checks passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+})().catch(e => { console.error('HARNESS FAILURE', e); process.exit(2); });
