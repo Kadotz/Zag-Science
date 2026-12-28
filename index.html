@@ -8590,7 +8590,7 @@ html body #zagWGSkip{position:absolute;right:1%;top:7.4%;width:19%;height:4.8%;b
  const FALLBACK='https://kadotz.github.io/Zag-Science/version.json?t=';
  const STORE_APP='itms-apps://apps.apple.com/app/id'+APP_ID,STORE_WEB='https://apps.apple.com/app/id'+APP_ID;
  const K_CHECK='zagUpdateCheckedAt',K_LATER='zagUpdateLater';
- window.ZAG_APP_VERSION='1.5';   // fallback if the native version can't be read
+ window.ZAG_APP_VERSION='1.5.1';   // fallback if the native version can't be read
  window.zagVersionNewer=function(a,b){ // is a newer than b?
   const pa=String(a||'').split('.').map(n=>parseInt(n,10)||0),pb=String(b||'').split('.').map(n=>parseInt(n,10)||0);
   for(let i=0;i<Math.max(pa.length,pb.length);i++){const x=pa[i]||0,y=pb[i]||0;if(x!==y)return x>y}
