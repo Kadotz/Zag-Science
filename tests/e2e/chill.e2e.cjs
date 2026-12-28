@@ -14,6 +14,12 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   const page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => d.accept());
   await page.goto('http://127.0.0.1:8785/', { waitUntil: 'load' }); await page.waitForTimeout(500);
   const S = (f, a) => page.evaluate(f, a);
+  // Fresh launch: Home must show the Stick Week / Chill Mode bar without tapping Home first.
+  const fresh = await S(() => ({ bar: !!document.querySelector('#screen .zagModeBar'), stick: !!document.querySelector('#screen .zagStickSwitch'), chill: !!document.querySelector('#screen .zagChillSwitch'), before: (() => { const b = document.querySelector('#screen .zagModeBar'); return !!b && !!b.previousElementSibling && b.previousElementSibling.classList.contains('zagHomeCards'); })() }));
+  ok(fresh.bar && fresh.stick && fresh.chill && fresh.before, 'switch bar shows on Home straight after the app opens, under the 4 info buttons', fresh);
+  const reloaded = await (async () => { await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(500); return S(() => document.querySelectorAll('#screen .zagModeBar').length); })();
+  ok(reloaded === 1, 'exactly one bar after a reload (no duplicates)', reloaded);
+
   await S(() => { st.max['Bench Press Flat'] = 100; st.max['Barbell Row'] = 90; st.max['Squats'] = 140; st.max['Leg Extension'] = 60; save(); home(); });
   const bar = await S(() => { const sc = document.getElementById('screen'), b = sc.querySelector('.zagModeBar'), cards = sc.querySelector('.zagHomeCards'), streak = sc.querySelector('.streakWidget,.streakCard,[class*=streak]'); return { has: !!b, after: !!(cards && b && (cards.compareDocumentPosition(b) & 4)), txt: b && b.textContent }; });
   ok(bar.has && bar.after && /Stick Week/.test(bar.txt) && /Chill Mode/.test(bar.txt) && /Switch to select your exercises/.test(bar.txt), 'home bar under the info buttons with Stick Week and Chill Mode switches', bar);

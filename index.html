@@ -7952,6 +7952,10 @@ window.zagSignedInWelcome=function(name){
  try{home()}catch(_){}
  setTimeout(()=>modal('Signed in',`<div class=note>Signed in as ${esc(name||'Zag Science user')}.</div><p style="margin:12px 0 4px;font-size:16px;line-height:1.45"><b>Look for the flashing information buttons</b> to get started and learn how Zag Science works.</p><button class=pick onclick=closeModal()>Got it</button>`),150);
 };
+ // Home is first drawn at launch before this script loads, so the Stick Week / Chill Mode bar was missing
+ // until Home was opened again. Add it to the Home page that's already on screen.
+ function zagEnsureModeBar(){try{const cards=document.querySelector('#screen .zagHomeCards');if(cards&&!document.querySelector('#screen .zagModeBar')){cards.insertAdjacentHTML('afterend',zagModeBarHTML())}}catch(e){console.warn('mode bar',e)}}
+ zagEnsureModeBar();document.addEventListener('DOMContentLoaded',zagEnsureModeBar);window.addEventListener('load',zagEnsureModeBar);
 </script>
 <script id="zag-free-weight-group-pbs">
 // 1.5: free weights (dumbbells, barbells, bench, weighted dips / pull ups ...) weigh the same in every
