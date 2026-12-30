@@ -1316,8 +1316,8 @@ function zagPreviousMouse(event,input){
  if(event.detail>=2){event.preventDefault();clearTimeout(input._zagSingleTimer);input._zagSingleTimer=null;input.blur();zagQuickPrevious(input);}
 }
 function workout(){setActiveNav("workout");if(zagDataReady)zagEnsureDaySlots(st);try{zagAutoFillDayWeights()}catch(e){console.warn("Auto weight fill failed",e)}let d=st.days[st.day],mains=zagEffectiveMains(),extras=zagEffectiveExtras(),s=`${zagGymBarHTML()}<div class=top><button class=btn onclick="move(-1)">‹ Back</button><div class=title><div class="zagGuideTitle"><h1>${esc(d[0])}</h1><button type="button" class="zagGuideLaunch" onclick="zagOpenWorkoutGuide()" aria-label="Workout guide"><img src="assets/images/workout-guide-info-icon.png" alt=""></button></div><p>${esc(st.splitName)} • Day ${st.day+1}/${st.days.length}</p></div><button class=btn onclick="move(1)">Next ›</button></div>`;
-mains.forEach((ex,e)=>{window.__zagUnitEx=ex;let wk=zagSlotWeek(st.day,e),occ=zagSlotOcc(mains,e),ts=sets(ex,wk),previousSets=zagPreviousSets(ex),w=st.stickWeek?"stick":wk;s+=`<section id="exercise-${e}" class="exercise collapsed"><div class="exerciseTitleRow"><div class=n>${e+1}</div><div class=name>${esc(ex)}</div><div class="titleMaxTop${zagMaxBorrowed(ex)?' zagMaxBorrowed':''}">MAX: ${weightText(zagMaxFor(ex)||0)}</div><div class="exerciseControls"><button class="exerciseExpand" type="button" onclick="event.stopPropagation();toggleExerciseCard(${e})">EXPAND</button><select class=week onclick="event.stopPropagation()" onchange="setExerciseWeek(${e},this.value)">${st.stickWeek?`<option value="stick" selected>Stick Week</option>`:[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n==w?'selected':''}>Week ${n}</option>`).join("")}</select>${zagWeightToolsHTML(ex,e)}<button class="btn editMain" onclick="event.stopPropagation();chooseExtraForMain(${e})">Edit</button></div></div><div class=exerciseBody><table><tr><th>Set</th><th>%</th><th>Target<br>Weight</th><th>Target<br>Reps</th><th>Actual<br>Weight</th><th>Actual<br>Reps</th><th>Quick</th></tr>`;
-ts.forEach((t,i)=>{let key=k(ex,i,occ),v=st.draft[key]||{},prev=previousSets[i]||{},prevKg=Number.isFinite(Number(prev.kg))&&prev.kg!==undefined?String(kgToDisplay(prev.kg)):"",prevReps=Number.isFinite(Number(prev.reps))&&prev.reps!==undefined?String(prev.reps):"",wPh=zagStackPlaceholder(ex,t,prevKg),stick=st.stickWeek,workStart=stick?4:5,setLabel=t.backoff?"B"+(i-8):(i<workStart?"W"+(i+1):i-workStart+1),pct=t.backoff?"":(Math.round(t.p*1000)/10+"%");s+=`<tr><td>${setLabel}</td><td>${pct}</td><td>${t.backoff?"":kgToDisplay(t.kg)}</td><td>${t.backoff?"":t.r}</td><td><input class="cell zagPreviousInput" onpointerdown="if(event.pointerType==='touch'&&this.value===''&&this.dataset.zagPrevious)event.preventDefault()" type=number inputmode=decimal aria-label="Actual weight; double tap to use previous session weight" placeholder="${wPh}" data-zag-previous="${wPh}" ondblclick="zagPreviousMouse(event,this)" ontouchstart="zagPreviousStart(event,this)" ontouchend="zagPreviousTouch(event,this)" value="${v.kg===undefined||v.kg===""?"":kgToDisplay(v.kg)}" oninput="zagUpdateSetButton(this)" onchange="field('${esc(q(key))}','kg',this.value)"></td><td><input class="cell zagPreviousInput" onpointerdown="if(event.pointerType==='touch'&&this.value===''&&this.dataset.zagPrevious)event.preventDefault()" type=number inputmode=decimal min="0.5" step="0.5" aria-label="Actual reps; double tap to use previous session reps" placeholder="${prevReps}" data-zag-previous="${prevReps}" ondblclick="zagPreviousMouse(event,this)" ontouchstart="zagPreviousStart(event,this)" ontouchend="zagPreviousTouch(event,this)" value="${v.r??""}" oninput="zagUpdateSetButton(this)" onchange="field('${esc(q(key))}','r',this.value)"></td><td><button class="fist ${v.done||(v.kg!==undefined&&v.kg!==''&&v.r!==undefined&&v.r!=='')?'done':''}" onclick="one(${e},${i},this)">&nbsp;</button></td></tr>`});s+=`</table><div class=exerciseBottomActions><button class=exComplete onclick="completeExercise(${e})"><img class=flameimg src="assets/images/asset-017-67cca83dc4cc.png"><span>NEXT EXERCISE</span></button><button class=allSetsBtn onclick="fillAllSets(${e})" aria-label="Fill all sets"><span>ALL</span><span class=allSetsFist></span></button></div></div></section>`});
+mains.forEach((ex,e)=>{window.__zagUnitEx=ex;let wk=zagSlotWeek(st.day,e),occ=zagSlotOcc(mains,e),ts=sets(ex,wk),previousSets=zagPreviousSets(ex),w=st.stickWeek?"stick":wk;s+=`<section id="exercise-${e}" class="exercise collapsed"><div class="exerciseTitleRow"><div class=n>${e+1}</div><div class=name>${esc(ex)}</div><div class="titleMaxTop${zagMaxBorrowed(ex)?' zagMaxBorrowed':''}">MAX: ${weightText(zagMaxFor(ex)||0)}</div><div class="exerciseControls"><button class="exerciseExpand" type="button" onclick="event.stopPropagation();toggleExerciseCard(${e})">EXPAND</button><select class=week onclick="event.stopPropagation()" onchange="setExerciseWeek(${e},this.value)">${st.stickWeek?`<option value="stick" selected>Stick Week</option>`:[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n==w?'selected':''}>Week ${n}</option>`).join("")}</select>${zagWeightToolsHTML(ex,e)}<button class="btn editMain" onclick="event.stopPropagation();chooseExtraForMain(${e})">Edit</button></div></div><div class=exerciseBody><table><tr><th>Set</th>${(typeof zagSuperStickOn==="function"&&zagSuperStickOn())?"":"<th>%</th>"}<th>Target<br>Weight</th><th>Target<br>Reps</th><th>Actual<br>Weight</th><th>Actual<br>Reps</th><th>Quick</th></tr>`;
+ts.forEach((t,i)=>{let key=k(ex,i,occ),v=st.draft[key]||{},prev=previousSets[i]||{},prevKg=Number.isFinite(Number(prev.kg))&&prev.kg!==undefined?String(kgToDisplay(prev.kg)):"",prevReps=Number.isFinite(Number(prev.reps))&&prev.reps!==undefined?String(prev.reps):"",wPh=zagStackPlaceholder(ex,t,prevKg),stick=st.stickWeek,workStart=stick?4:5,setLabel=t.label?t.label:t.backoff?"B"+(ts.slice(0,i+1).filter(x=>x.backoff).length):(i<workStart?"W"+(i+1):i-workStart+1),pct=t.backoff?"":(Math.round(t.p*1000)/10+"%");s+=`<tr><td>${setLabel}</td>${(typeof zagSuperStickOn==="function"&&zagSuperStickOn())?"":"<td>"+pct+"</td>"}<td>${t.backoff?"":kgToDisplay(t.kg)}</td><td>${t.backoff?"":t.r}</td><td><input class="cell zagPreviousInput" onpointerdown="if(event.pointerType==='touch'&&this.value===''&&this.dataset.zagPrevious)event.preventDefault()" type=number inputmode=decimal aria-label="Actual weight; double tap to use previous session weight" placeholder="${wPh}" data-zag-previous="${wPh}" ondblclick="zagPreviousMouse(event,this)" ontouchstart="zagPreviousStart(event,this)" ontouchend="zagPreviousTouch(event,this)" value="${v.kg===undefined||v.kg===""?"":kgToDisplay(v.kg)}" oninput="zagUpdateSetButton(this)" onchange="field('${esc(q(key))}','kg',this.value)"></td><td><input class="cell zagPreviousInput" onpointerdown="if(event.pointerType==='touch'&&this.value===''&&this.dataset.zagPrevious)event.preventDefault()" type=number inputmode=decimal min="0.5" step="0.5" aria-label="Actual reps; double tap to use previous session reps" placeholder="${prevReps}" data-zag-previous="${prevReps}" ondblclick="zagPreviousMouse(event,this)" ontouchstart="zagPreviousStart(event,this)" ontouchend="zagPreviousTouch(event,this)" value="${v.r??""}" oninput="zagUpdateSetButton(this)" onchange="field('${esc(q(key))}','r',this.value)"></td><td><button class="fist ${v.done||(v.kg!==undefined&&v.kg!==''&&v.r!==undefined&&v.r!=='')?'done':''}" onclick="one(${e},${i},this)">&nbsp;</button></td></tr>`});s+=`</table><div class=exerciseBottomActions><button class=exComplete onclick="completeExercise(${e})"><img class=flameimg src="assets/images/asset-017-67cca83dc4cc.png"><span>NEXT EXERCISE</span></button><button class=allSetsBtn onclick="fillAllSets(${e})" aria-label="Fill all sets"><span>ALL</span><span class=allSetsFist></span></button></div></div></section>`});
 window.__zagUnitEx=null;s+=`<button class=finish onclick=finish()>✓ FINISH WORKOUT</button><button class=zagBeBack onclick="zagFinishBeBack()">I'll Be Back</button><div class=zagBeBackNote>Saves this workout and any PBs, but keeps the same weeks for next time.</div><section id=workoutExtras class="extras collapsed"><div class=extrasTitleRow onclick=toggleExtrasCard()><h2>Extras / Replacements</h2><span class=exerciseChevron>⌄</span></div><div class=extrasBody>${extras.map(x=>`<div class=extra><span>${esc(x)}</span><input class=cell type=number value="${zagMaxFor(x)?kgToDisplay(zagMaxFor(x)):""}" placeholder="Max (${weightUnit()})" onchange="zagSetMax('${esc(q(x))}',this.value)"><button class=btn onclick="openSwap('${esc(q(x))}')">Swap</button></div>`).join("")}<button class=btn style="margin-top:6px" onclick=addEx()>+ Add Exercise</button></div></section>`;document.getElementById("screen").innerHTML=s;zagRestoreWorkoutPanels()}
 
 function expandWeekLabels(sel){if(!sel||st.stickWeek)return;Array.from(sel.options).forEach(o=>{if(/^\d+$/.test(o.value))o.textContent='Week '+o.value})}
@@ -8590,7 +8590,7 @@ html body #zagWGSkip{position:absolute;right:1%;top:7.4%;width:19%;height:4.8%;b
  const FALLBACK='https://kadotz.github.io/Zag-Science/version.json?t=';
  const STORE_APP='itms-apps://apps.apple.com/app/id'+APP_ID,STORE_WEB='https://apps.apple.com/app/id'+APP_ID;
  const K_CHECK='zagUpdateCheckedAt',K_LATER='zagUpdateLater';
- window.ZAG_APP_VERSION='1.5.1';   // fallback if the native version can't be read
+ window.ZAG_APP_VERSION='1.5.2';   // fallback if the native version can't be read
  window.zagVersionNewer=function(a,b){ // is a newer than b?
   const pa=String(a||'').split('.').map(n=>parseInt(n,10)||0),pb=String(b||'').split('.').map(n=>parseInt(n,10)||0);
   for(let i=0;i<Math.max(pa.length,pb.length);i++){const x=pa[i]||0,y=pb[i]||0;if(x!==y)return x>y}
@@ -8697,3 +8697,57 @@ html body .exercise .zagWeightTools .zagUnitBtn.alt{border-color:#e46bff!importa
  };
 })();
 </script>
+
+<script id="zag-super-stick">
+// 1.5.2: Super Stick Week. Turning Stick Week on asks which kind:
+//  • Stick Week: warm-ups, the Week 8 PB sets (90 / 100 / 105%) and 4 back-off slots (as before).
+//  • Super Stick Week: just one working set at your max (aim to beat your reps) and one back-off set.
+// Both keep every exercise on Stick (no week progression). Turning Stick Week off clears both.
+(function(){
+ window.zagSuperStickOn=function(){return !!(st.stickWeek&&st.superStick)};
+ const baseSets=sets;
+ sets=window.sets=function(ex,week){
+  if(!zagSuperStickOn())return baseSets.apply(this,arguments);
+  zagRestoreManualPBs();
+  const m=+zagMaxFor(ex)||0,r=Math.max(1,Number(st.repsAtMax&&st.repsAtMax[ex])||1);
+  return [{p:1,r:r,kg:Math.round(m*10)/10,label:'PB'},{p:'',r:'',kg:'',backoff:true,label:'B'}];
+ };
+ function setMode(mode,after){
+  st.stickWeek=mode!=='off';st.superStick=mode==='super';
+  try{if(typeof zagChillOn==='function'&&zagChillOn())chill().mode=st.stickWeek?'stick':'week'}catch(_){}
+  save();try{closeModal()}catch(_){}after();
+ }
+ window.zagStickChoose=function(mode,where){setMode(mode,where==='settings'?settings:home)};
+ window.zagStickPicker=function(where){
+  const w=JSON.stringify(where||'home').replace(/"/g,"'");
+  modal('Stick Week','<div class=note style="margin:2px 0 12px;line-height:1.5">Stop following the 8-week plan and just chase PBs. How simple do you want it?</div>'
+   +'<button type=button class="zagStickOpt" onclick="zagStickChoose(\'stick\','+w+')"><b>Stick Week</b><span>Warm-ups, then your Week 8 PB sets (90%, 100%, 105%) and up to 4 back-off sets on every exercise.</span></button>'
+   +'<button type=button class="zagStickOpt super" onclick="zagStickChoose(\'super\','+w+')"><b>⚡ Super Stick Week</b><span>Even simpler: one working set at your max (beat your reps) and one back-off set on every exercise.</span></button>'
+   +'<button type=button class="btn" style="width:100%;margin-top:6px" onclick="closeModal()">Cancel</button>');
+ };
+ // Home switch and Settings button: turning on asks which kind, turning off goes straight back to the 8-week plan.
+ zagHomeToggleStick=window.zagHomeToggleStick=function(){if(st.stickWeek)setMode('off',home);else zagStickPicker('home')};
+ toggleStickWeek=window.toggleStickWeek=function(){if(st.stickWeek)setMode('off',settings);else zagStickPicker('settings')};
+ // Home bar wording.
+ const baseBar=zagModeBarHTML;
+ zagModeBarHTML=window.zagModeBarHTML=function(){
+  let h=baseBar.apply(this,arguments);
+  if(zagSuperStickOn())h=h.replace('<b>Stick Week</b><small>On: Week 8 PB sets every time</small>','<b>Super Stick</b><small>On: 1 working set + 1 back-off</small>');
+  return h;
+ };
+ // Settings wording.
+ const baseSettings=settings;
+ settings=window.settings=function(){
+  const r=baseSettings.apply(this,arguments);
+  try{if(zagSuperStickOn()){const b=document.querySelector('.stickWeekSwitch');if(b){b.textContent='Super';const n=b.parentElement.querySelector('.note');if(n)n.textContent='Super Stick Week: every exercise has one working set at your max and one back-off set. Tap to switch back to the 8-week plan.'}}}catch(_){}
+  return r;
+ };
+ try{if(document.querySelector('#screen .zagModeBar')&&zagSuperStickOn())home()}catch(_){}
+})();
+</script>
+<style id="zag-super-stick-style">
+.zagStickOpt{display:block;width:100%;text-align:left;margin:0 0 10px;padding:13px 14px;border-radius:12px;border:1px solid #8a3bb0;background:#14091f;color:#fff;cursor:pointer;font:inherit}
+.zagStickOpt b{display:block;font-size:17px;margin-bottom:4px}
+.zagStickOpt span{display:block;font-size:13px;line-height:1.45;color:#e3cdf3}
+.zagStickOpt.super{border-color:#e46bff;background:linear-gradient(135deg,#3b0f55,#1a0828);box-shadow:0 0 14px #c43cf055}
+</style>

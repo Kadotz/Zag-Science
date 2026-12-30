@@ -26,6 +26,7 @@ const ok = (c, label, d) => { if (c) pass++; else { fail++; console.log('  FAIL:
   const before = await S(() => JSON.stringify({ days: st.days, name: st.splitName, day: st.day, stick: st.stickWeek }));
   // Stick Week switch
   await S(() => document.querySelector('.zagStickSwitch').click());
+  await S(() => document.querySelector('.zagStickOpt:not(.super)').click());
   ok(await S(() => st.stickWeek === true && document.querySelector('.zagStickSwitch').classList.contains('on')), 'Stick Week switch turns Stick Week on (same setting as Settings)');
   await S(() => document.querySelector('.zagStickSwitch').click());
   ok(await S(() => st.stickWeek === false), 'and off again');
